@@ -12,6 +12,8 @@ Neos:
           'Sitegeist.LostInTranslation:AddMissingTranslations': Sitegeist\LostInTranslation\Ui\Changes\AddMissingTranslations
           'Sitegeist.LostInTranslation:UpdateOutdatedTranslations': Sitegeist\LostInTranslation\Ui\Changes\UpdateOutdatedTranslations
           'Sitegeist.LostInTranslation:TranslateCopiedNode': Sitegeist\LostInTranslation\Ui\Changes\TranslateCopiedNode
+          'Sitegeist.LostInTranslation:TranslateAdoptedNode': Sitegeist\LostInTranslation\Ui\Changes\TranslateAdoptedNode
+          'Sitegeist.LostInTranslation:OfferTranslationOfAdoptedNode': Sitegeist\LostInTranslation\Ui\Changes\OfferTranslationOfAdoptedNode
 
       resources:
         javascript:

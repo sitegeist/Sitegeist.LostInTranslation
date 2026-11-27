@@ -134,6 +134,26 @@ class NodeTranslationService
      */
     protected array $nodesToBeTranslated = [];
 
+    protected bool $translationOnAdoptionSuspended = false;
+
+    /**
+     * Runs $callback without translating the nodes it adopts, so the editor can decide about the translation afterwards.
+     *
+     * @template T
+     * @param \Closure(): T $callback
+     * @return T
+     */
+    public function withoutTranslationOnAdoption(\Closure $callback): mixed
+    {
+        $previousValue = $this->translationOnAdoptionSuspended;
+        $this->translationOnAdoptionSuspended = true;
+        try {
+            return $callback();
+        } finally {
+            $this->translationOnAdoptionSuspended = $previousValue;
+        }
+    }
+
     /**
      * @param NodeInterface $node
      * @param Context $context
@@ -142,7 +162,7 @@ class NodeTranslationService
      */
     public function afterAdoptNode(NodeInterface $node, Context $context, bool $recursive): void
     {
-        if (!$this->enabled) {
+        if (!$this->enabled || $this->translationOnAdoptionSuspended) {
             return;
         }
 
@@ -293,15 +313,7 @@ class NodeTranslationService
      */
     protected function translateCopiedNodeRecursively(NodeInterface $sourceNode, NodeInterface $copiedNode): array
     {
-        $failedNodes = [];
-
-        if ($this->isAutomaticTranslationEnabledForNode($copiedNode)) {
-            try {
-                $this->translateNodeProperties($sourceNode, $copiedNode, $copiedNode->getContext(), true);
-            } catch (TranslationFailedException) {
-                $failedNodes[] = $copiedNode;
-            }
-        }
+        $failedNodes = $this->translateNodeOrReportFailure($sourceNode, $copiedNode);
 
         foreach ($sourceNode->getChildNodes() as $sourceChildNode) {
             $copiedChildNode = $copiedNode->getNode($sourceChildNode->getName());
@@ -311,6 +323,71 @@ class NodeTranslationService
         }
 
         return $failedNodes;
+    }
+
+    /**
+     * Translates a node variant that was adopted from another language dimension together with its content.
+     *
+     * Adoption copies only the non-aggregate descendants, so child documents are left alone: in the target dimension
+     * they are either missing or variants with content of their own. Variants share the identifier of their source.
+     *
+     * @return NodeInterface[] the adopted nodes whose translation failed
+     */
+    public function translateAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode): array
+    {
+        if (!$this->canTranslateCopiedNode($sourceNode, $adoptedNode)) {
+            return [];
+        }
+
+        return $this->translateAdoptedNodeRecursively($sourceNode, $adoptedNode);
+    }
+
+    /**
+     * @return NodeInterface[]
+     */
+    protected function translateAdoptedNodeRecursively(NodeInterface $sourceNode, NodeInterface $adoptedNode): array
+    {
+        $failedNodes = $this->translateNodeOrReportFailure($sourceNode, $adoptedNode);
+
+        foreach ($sourceNode->getChildNodes() as $sourceChildNode) {
+            if ($sourceChildNode->getNodeType()->isAggregate()) {
+                continue;
+            }
+            $adoptedChildNode = $adoptedNode->getContext()->getNodeByIdentifier($sourceChildNode->getIdentifier());
+            if ($adoptedChildNode instanceof NodeInterface) {
+                array_push($failedNodes, ...$this->translateAdoptedNodeRecursively($sourceChildNode, $adoptedChildNode));
+            }
+        }
+
+        return $failedNodes;
+    }
+
+    /**
+     * @return NodeInterface[] $targetNode if its translation failed, otherwise nothing
+     */
+    protected function translateNodeOrReportFailure(NodeInterface $sourceNode, NodeInterface $targetNode): array
+    {
+        if (!$this->isAutomaticTranslationEnabledForNode($targetNode)) {
+            return [];
+        }
+
+        try {
+            $this->translateNodeProperties($sourceNode, $targetNode, $targetNode->getContext(), true);
+        } catch (TranslationFailedException) {
+            return [$targetNode];
+        }
+
+        return [];
+    }
+
+    /**
+     * The label of the language preset the node is in, for messages to the editor.
+     */
+    public function getLanguageLabel(NodeInterface $node): string
+    {
+        $dimensionValue = (string) ($node->getContext()->getTargetDimensions()[$this->languageDimensionName] ?? '');
+        $label = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$dimensionValue]['label'] ?? null;
+        return is_string($label) ? $label : $dimensionValue;
     }
 
     /**

@@ -7,6 +7,7 @@ import { registerTranslationDialog } from './translationRequest'
 
 const TranslatePasteDialog = ({ i18nRegistry }) => {
     const [request, setRequest] = useState(null)
+    const [isTranslating, setIsTranslating] = useState(false)
 
     useEffect(() => registerTranslationDialog(setRequest), [])
 
@@ -16,9 +17,18 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
 
     const t = (id, fallback, params = {}) =>
         i18nRegistry.translate(id, fallback, params, 'Sitegeist.LostInTranslation', 'Main')
-    const answer = (translate) => () => {
+    const close = () => {
+        setIsTranslating(false)
         setRequest(null)
-        request.resolve(translate)
+    }
+    const keep = () => {
+        if (!isTranslating) {
+            close()
+        }
+    }
+    const translate = () => {
+        setIsTranslating(true)
+        request.translate().finally(close)
     }
     const params = { source: request.sourceLabel, target: request.targetLabel }
 
@@ -32,13 +42,26 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
                     <span style={{ marginLeft: '8px' }}>{t('pasteDialog.title', 'Translate the pasted content?')}</span>
                 </div>
             }
-            onRequestClose={answer(false)}
+            onRequestClose={keep}
             actions={[
-                <Button key="keep" style="lighter" hoverStyle="brand" onClick={answer(false)}>
+                <Button key="keep" style="lighter" hoverStyle="brand" disabled={isTranslating} onClick={keep}>
                     {t('pasteDialog.keep', 'Keep original')}
                 </Button>,
-                <Button key="translate" style="success" hoverStyle="success" onClick={answer(true)}>
-                    {t('pasteDialog.translate', 'Translate')}
+                <Button
+                    key="translate"
+                    style="success"
+                    hoverStyle="success"
+                    disabled={isTranslating}
+                    onClick={translate}
+                >
+                    {isTranslating ? (
+                        <span>
+                            <Icon icon="spinner" spin />
+                            <span style={{ marginLeft: '8px' }}>{t('view.translating', 'Translating...')}</span>
+                        </span>
+                    ) : (
+                        t('pasteDialog.translate', 'Translate')
+                    )}
                 </Button>,
             ]}
         >

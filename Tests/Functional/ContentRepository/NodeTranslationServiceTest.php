@@ -553,6 +553,50 @@ class NodeTranslationServiceTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeAdoptedWhileTranslationOnAdoptionIsSuspendedKeepsTheGermanText(): void
+    {
+        $this->deeplServiceMock->expects($this->never())->method('translate');
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $nodeTranslationService = $this->objectManager->get(NodeTranslationService::class);
+        $adoptedNodeInItalian = $nodeTranslationService->withoutTranslationOnAdoption(
+            fn () => $this->italianUserContext->adoptNode($nodeInGerman, true)
+        );
+
+        $this->assertEquals('Hallo Welt!', $adoptedNodeInItalian->getProperty('inlineEditableStringProperty'));
+        $this->assertEquals('Hallo Kind!', $adoptedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeAdoptedFromGermanIntoItalianIsTranslatedIncludingItsContent(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')->willReturnCallback(
+            fn (array $texts) => array_map(fn (string $text) => 'it: ' . $text, $texts)
+        );
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $nodeTranslationService = $this->objectManager->get(NodeTranslationService::class);
+        $adoptedNodeInItalian = $nodeTranslationService->withoutTranslationOnAdoption(
+            fn () => $this->italianUserContext->adoptNode($nodeInGerman, true)
+        );
+
+        $failedNodes = $nodeTranslationService->translateAdoptedNode($nodeInGerman, $adoptedNodeInItalian);
+
+        $this->assertSame([], $failedNodes);
+        $this->assertEquals('it: Hallo Welt!', $adoptedNodeInItalian->getProperty('inlineEditableStringProperty'));
+        $this->assertEquals('Hallo Welt!', $adoptedNodeInItalian->getProperty('stringProperty'), 'The non-inline editable property was not translated');
+        $this->assertEquals('it: Hallo Kind!', $adoptedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
      * @throws Exception
      */
     protected function createTestNodeWithChildNode(string $text, string $childText): NodeInterface

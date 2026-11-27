@@ -26,15 +26,6 @@ class OfferTranslationOfCopiedNodeAspect
     #[Flow\Inject]
     protected FeedbackCollection $feedbackCollection;
 
-    #[Flow\InjectConfiguration('nodeTranslation.languageDimensionName')]
-    protected string $languageDimensionName;
-
-    /**
-     * @var array<string,array{presets: array<string,array{label?: string}>}>
-     */
-    #[Flow\InjectConfiguration('contentDimensions', 'Neos.ContentRepository')]
-    protected array $contentDimensionConfiguration;
-
     #[Flow\AfterReturning('within(Neos\Neos\Ui\Domain\Model\Changes\AbstractCopy) && method(.*->finish())')]
     public function offerTranslationOfCopiedNode(JoinPointInterface $joinPoint): void
     {
@@ -52,14 +43,9 @@ class OfferTranslationOfCopiedNodeAspect
         $this->feedbackCollection->add(new OfferTranslationOfCopiedNode(
             $sourceNode,
             $copiedNode,
-            $this->getLanguageLabel($sourceNode),
-            $this->getLanguageLabel($copiedNode)
+            $this->nodeTranslationService->getLanguageLabel($sourceNode),
+            $this->nodeTranslationService->getLanguageLabel($copiedNode),
+            OfferTranslationOfCopiedNode::TRANSLATE_COPIED_NODE
         ));
-    }
-
-    private function getLanguageLabel(NodeInterface $node): string
-    {
-        $dimensionValue = (string) ($node->getContext()->getTargetDimensions()[$this->languageDimensionName] ?? '');
-        return $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$dimensionValue]['label'] ?? $dimensionValue;
     }
 }

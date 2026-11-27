@@ -10,13 +10,14 @@ export function registerTranslationDialog(show) {
 }
 
 /**
- * Resolves to true when the editor wants the pasted content translated.
+ * Asks the editor whether the copied content should be translated. When they agree, the dialog calls
+ * `request.translate()` and stays open until the promise it returns settles, because translating a whole page takes
+ * a while and nothing else in the UI shows that it is running.
  *
  * Without a mounted dialog there is nobody to ask, so the copy stays as it is.
  */
 export function askForTranslation(request) {
-    if (showDialog === null) {
-        return Promise.resolve(false)
+    if (showDialog !== null) {
+        showDialog(request)
     }
-    return new Promise((resolve) => showDialog({ ...request, resolve }))
 }
