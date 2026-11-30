@@ -12,8 +12,8 @@ use DeepL\Usage as UsageResult;
 use Neos\Cache\Exception;
 use Neos\Flow\Tests\UnitTestCase;
 use Sitegeist\LostInTranslation\Domain\ApiStatus;
-use Sitegeist\LostInTranslation\Domain\FailureReportingTranslationServiceInterface;
 use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
+use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
 use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLAuthenticationKey;
 use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLAuthenticationKeyFactory;
 use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeeplClientFactory;
@@ -23,7 +23,7 @@ use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLTranslationService;
 
 class DeepLTranslationServiceTest extends UnitTestCase
 {
-    protected FailureReportingTranslationServiceInterface $translationService;
+    protected TranslationServiceInterface $translationService;
     protected DeeplClientFactory $mockDeeplClientFactory;
     protected DeepLClient $mockDeeplClient;
     protected DeepLAuthenticationKeyFactory $mockDeeplAuthenticationKeyFactory;

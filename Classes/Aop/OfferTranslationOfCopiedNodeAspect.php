@@ -15,7 +15,8 @@ use Sitegeist\LostInTranslation\Ui\Feedback\OfferTranslationOfCopiedNode;
 /**
  * When a Neos UI copy lands in another language, the UI is told so it can offer to translate the copy.
  *
- * finish() is the one place every copy change (into, before, after) passes with the finished copy.
+ * finish() is the only method all copy changes (into, before, after) call with the finished copy, thats why we hook
+ * into that.
  */
 #[Flow\Aspect]
 class OfferTranslationOfCopiedNodeAspect
@@ -40,12 +41,14 @@ class OfferTranslationOfCopiedNodeAspect
             return;
         }
 
-        $this->feedbackCollection->add(new OfferTranslationOfCopiedNode(
-            $sourceNode,
-            $copiedNode,
-            $this->nodeTranslationService->getLanguageLabel($sourceNode),
-            $this->nodeTranslationService->getLanguageLabel($copiedNode),
-            OfferTranslationOfCopiedNode::TRANSLATE_COPIED_NODE
-        ));
+        $this->feedbackCollection->add(
+            new OfferTranslationOfCopiedNode(
+                $sourceNode,
+                $copiedNode,
+                $this->nodeTranslationService->getLanguageLabel($sourceNode),
+                $this->nodeTranslationService->getLanguageLabel($copiedNode),
+                OfferTranslationOfCopiedNode::TRANSLATE_COPIED_NODE,
+            ),
+        );
     }
 }

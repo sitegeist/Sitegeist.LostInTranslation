@@ -10,15 +10,15 @@ use DeepL\TranslateTextOptions;
 use Neos\Flow\Annotations as Flow;
 use Psr\Log\LoggerInterface;
 use Sitegeist\LostInTranslation\Domain\ApiStatus;
-use Sitegeist\LostInTranslation\Domain\FailureReportingTranslationServiceInterface;
 use Sitegeist\LostInTranslation\Domain\Model\GlossaryLanguageKeys;
 use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
+use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
 use Sitegeist\LostInTranslation\Utility\IgnoredTermsUtility;
 
 /**
  * @Flow\Scope("singleton")
  */
-class DeepLTranslationService implements FailureReportingTranslationServiceInterface
+class DeepLTranslationService implements TranslationServiceInterface
 {
     /**
      * @var array{defaultOptions?: array<string,mixed>, ignoredTerms?:array<string,string>}

@@ -29,17 +29,17 @@ class OfferTranslationOfCopiedNode extends AbstractFeedback
     ) {
     }
 
-    public function getType()
+    public function getType(): string
     {
         return 'Sitegeist.LostInTranslation:OfferTranslationOfCopiedNode';
     }
 
-    public function getDescription()
+    public function getDescription(): string
     {
         return sprintf('Node "%s" was copied into another language and can be translated.', $this->copiedNode->getLabel());
     }
 
-    public function isSimilarTo(FeedbackInterface $feedback)
+    public function isSimilarTo(FeedbackInterface $feedback): bool
     {
         return $feedback instanceof self
             && $feedback->copiedNode->getContextPath() === $this->copiedNode->getContextPath();
@@ -48,7 +48,7 @@ class OfferTranslationOfCopiedNode extends AbstractFeedback
     /**
      * @return array<string,string>
      */
-    public function serializePayload(ControllerContext $controllerContext)
+    public function serializePayload(ControllerContext $controllerContext): array
     {
         return [
             'sourceContextPath' => $this->sourceNode->getContextPath(),

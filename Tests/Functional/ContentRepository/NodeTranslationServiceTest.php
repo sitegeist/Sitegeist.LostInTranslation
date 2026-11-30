@@ -538,6 +538,26 @@ class NodeTranslationServiceTest extends AbstractFunctionalTestCase
      * @return void
      * @throws Exception
      */
+    public function plainTextPropertiesOfCopiedNodesAreEncodedBeforeAndDecodedAfterTranslation(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')
+            ->with(['plainTextStringProperty' => 'Wellness &amp; Spa'], 'it', 'de')
+            ->willReturn(['plainTextStringProperty' => 'Benessere &amp; Spa']);
+
+        $nodeInGerman = $this->createTestNode(['plainTextStringProperty' => 'Wellness & Spa']);
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertSame([], $failedNodes);
+        $this->assertEquals('Benessere & Spa', $copiedNodeInItalian->getProperty('plainTextStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
     public function nodeCopiedFromGermanKeepsTheGermanTextAndIsReportedWhenTheTranslationFails(): void
     {
         $this->deeplServiceMock->method('translateOrFail')->willThrowException(new TranslationFailedException('something went sideways'));

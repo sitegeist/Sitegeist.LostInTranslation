@@ -13,7 +13,6 @@ use Neos\Flow\Persistence\Doctrine\PersistenceManager;
 use Neos\Flow\Persistence\Exception\IllegalObjectTypeException;
 use Neos\Neos\Service\PublishingService;
 use Neos\Neos\Utility\NodeUriPathSegmentGenerator;
-use Sitegeist\LostInTranslation\Domain\FailureReportingTranslationServiceInterface;
 use Sitegeist\LostInTranslation\Domain\TranslatableProperty\TranslatablePropertyNamesFactory;
 use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
@@ -492,9 +491,8 @@ class NodeTranslationService
             );
             /** @var array<non-empty-string, string> $translatedPropertiesDeflated */
             $translatedPropertiesDeflated = $failOnError
-            && $this->translationService instanceof FailureReportingTranslationServiceInterface
                 ? $this->translationService->translateOrFail(
-                    $propertiesToTranslateDeflated,
+                    $propertiesToTranslateEncoded,
                     $targetLanguage,
                     $sourceLanguage,
                 )

@@ -20,7 +20,7 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
     #[Flow\Inject]
     protected NodeTranslationService $nodeTranslationService;
 
-    public function apply()
+    public function apply(): void
     {
         $sourceNode = $this->getSourceNode();
         if (!$sourceNode instanceof NodeInterface) {
