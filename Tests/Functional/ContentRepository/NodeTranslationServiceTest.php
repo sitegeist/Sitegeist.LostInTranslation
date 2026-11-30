@@ -16,13 +16,18 @@ use Neos\ContentRepository\Domain\Service\ContextFactoryInterface;
 use Neos\ContentRepository\Domain\Service\NodeTypeManager;
 use Neos\ContentRepository\Exception\NodeException;
 use Neos\ContentRepository\Exception\NodeTypeNotFoundException;
+use Neos\Flow\Mvc\Controller\ControllerContext;
 use Neos\Flow\Persistence\Exception\IllegalObjectTypeException;
 use Neos\Flow\Utility\Algorithms;
+use Neos\Neos\Ui\ContentRepository\Service\NodeService;
+use Neos\Neos\Ui\Domain\Model\FeedbackCollection;
 use PHPUnit\Framework\MockObject\MockObject;
 use Sitegeist\LostInTranslation\ContentRepository\NodeTranslationService;
 use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
 use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLTranslationService;
 use Sitegeist\LostInTranslation\Tests\Functional\AbstractFunctionalTestCase;
+use Sitegeist\LostInTranslation\Ui\Changes\OfferTranslationOfAdoptedNode;
+use Sitegeist\LostInTranslation\Ui\Feedback\OfferTranslationOfCopiedNode;
 
 class NodeTranslationServiceTest extends AbstractFunctionalTestCase
 {
@@ -614,6 +619,101 @@ class NodeTranslationServiceTest extends AbstractFunctionalTestCase
         $this->assertEquals('it: Hallo Welt!', $adoptedNodeInItalian->getProperty('inlineEditableStringProperty'));
         $this->assertEquals('Hallo Welt!', $adoptedNodeInItalian->getProperty('stringProperty'), 'The non-inline editable property was not translated');
         $this->assertEquals('it: Hallo Kind!', $adoptedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function adoptionOfferCoversTheParentsAdoptedTogetherWithTheDocument(): void
+    {
+        $parentInGerman = $this->createTestNodeWithChildNode('Hallo Eltern!', 'Hallo Kind!');
+        $childInGerman = $parentInGerman->getNode('child-node');
+        [$parentInItalian, $childInItalian] = $this->objectManager->get(NodeTranslationService::class)->withoutTranslationOnAdoption(
+            fn () => [
+                $this->italianUserContext->adoptNode($parentInGerman),
+                $this->italianUserContext->adoptNode($childInGerman),
+            ]
+        );
+
+        $offeredContextPaths = $this->applyOfferTranslationOfAdoptedNode($childInGerman, $childInItalian, 1);
+
+        $this->assertSame([$childInItalian->getContextPath(), $parentInItalian->getContextPath()], $offeredContextPaths);
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function adoptionOfferSkipsAParentShownThroughTheDimensionFallback(): void
+    {
+        $parentInGerman = $this->createTestNodeWithChildNode('Hallo Eltern!', 'Hallo Kind!');
+        $childInGerman = $parentInGerman->getNode('child-node');
+        $childInItalian = $this->objectManager->get(NodeTranslationService::class)->withoutTranslationOnAdoption(
+            fn () => $this->italianUserContext->adoptNode($childInGerman)
+        );
+
+        $offeredContextPaths = $this->applyOfferTranslationOfAdoptedNode($childInGerman, $childInItalian, 1);
+
+        $this->assertSame([$childInItalian->getContextPath()], $offeredContextPaths, 'The German parent is not offered');
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function adoptionOfferSkipsAParentWhoseTranslationIsAlreadyPublished(): void
+    {
+        $nodeType = $this->getNodeType('Sitegeist.LostInTranslation.Testing:NodeWithAutomaticTranslation');
+        $parentInGerman = $this->germanLiveContext->getRootNode()->createNode('published-parent', $nodeType, Algorithms::generateUUID());
+        $parentInGerman->setProperty('inlineEditableStringProperty', 'Hallo Eltern!');
+        $childInGerman = $parentInGerman->createNode('child-node', $nodeType, Algorithms::generateUUID());
+        $childInGerman->setProperty('inlineEditableStringProperty', 'Hallo Kind!');
+        $childInItalian = $this->objectManager->get(NodeTranslationService::class)->withoutTranslationOnAdoption(
+            function () use ($parentInGerman, $childInGerman) {
+                $this->italianLiveContext->adoptNode($parentInGerman);
+                return $this->italianUserContext->adoptNode($childInGerman);
+            }
+        );
+
+        $offeredContextPaths = $this->applyOfferTranslationOfAdoptedNode($childInGerman, $childInItalian, 1);
+
+        $this->assertSame([$childInItalian->getContextPath()], $offeredContextPaths, 'The published Italian parent is not offered');
+    }
+
+    /**
+     * Applies the change the UI sends after "Create and copy" and returns the context paths of the nodes it offers to
+     * translate. The source node is handed over directly, as resolving a context path needs a site.
+     *
+     * @return string[]
+     */
+    protected function applyOfferTranslationOfAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode, int $parentsToTranslate): array
+    {
+        $nodeService = $this->createMock(NodeService::class);
+        $nodeService->method('getNodeFromContextPath')->willReturn($sourceNode);
+
+        $change = $this->objectManager->get(OfferTranslationOfAdoptedNode::class);
+        $this->inject($change, 'nodeService', $nodeService);
+        $change->setSourceContextPath($sourceNode->getContextPath());
+        $change->setSubject($adoptedNode);
+        $change->setParentsToTranslate($parentsToTranslate);
+
+        $feedbackCollection = $this->objectManager->get(FeedbackCollection::class);
+        $feedbackCollection->reset();
+        $feedbackCollection->setControllerContext($this->createMock(ControllerContext::class));
+        $change->apply();
+
+        $offers = array_filter(
+            $feedbackCollection->jsonSerialize()['feedbacks'],
+            fn (array $feedback) => $feedback['type'] === 'Sitegeist.LostInTranslation:OfferTranslationOfCopiedNode'
+        );
+        foreach ($offers as $offer) {
+            $this->assertSame(OfferTranslationOfCopiedNode::TRANSLATE_ADOPTED_NODE, $offer['payload']['translationChangeType']);
+        }
+        return array_values(array_map(fn (array $offer) => $offer['payload']['copiedContextPath'], $offers));
     }
 
     /**
