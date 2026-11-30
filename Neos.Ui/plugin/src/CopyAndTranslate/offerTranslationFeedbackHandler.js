@@ -3,6 +3,7 @@ import { actions } from '@neos-project/neos-ui-redux-store'
 import { askForTranslation } from './translationRequest'
 
 export const OFFER_TRANSLATION_FEEDBACK = 'Sitegeist.LostInTranslation:OfferTranslationOfCopiedNode'
+const TRANSLATE_ADOPTED_NODE = 'Sitegeist.LostInTranslation:TranslateAdoptedNode'
 
 const isSaving = (store) => Boolean(store.getState().ui?.remote?.isSaving)
 
@@ -47,6 +48,7 @@ export function offerTranslationFeedbackHandler(payload, { store, allFeedbacksFr
     askForTranslation({
         sourceLabel: payload.sourceLanguageLabel,
         targetLabel: payload.targetLanguageLabel,
+        isAdoption: payload.translationChangeType === TRANSLATE_ADOPTED_NODE,
         translate: () =>
             persistChangesAndWait(
                 store,

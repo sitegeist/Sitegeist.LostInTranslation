@@ -39,7 +39,11 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
             title={
                 <div>
                     <Icon icon="language" />
-                    <span style={{ marginLeft: '8px' }}>{t('pasteDialog.title', 'Translate the pasted content?')}</span>
+                    <span style={{ marginLeft: '8px' }}>
+                        {request.isAdoption
+                            ? t('pasteDialog.titleAdoption', 'Translate the copied page?')
+                            : t('pasteDialog.title', 'Translate the pasted content?')}
+                    </span>
                 </div>
             }
             onRequestClose={keep}

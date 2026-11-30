@@ -6,6 +6,7 @@ namespace Sitegeist\LostInTranslation\Ui\Changes;
 
 use Neos\ContentRepository\Domain\Model\NodeInterface;
 use Neos\Flow\Annotations as Flow;
+use Neos\Flow\I18n\Translator;
 use Neos\Neos\Ui\Domain\Model\Feedback\Messages\Error;
 use Neos\Neos\Ui\Domain\Model\Feedback\Messages\Success;
 use Neos\Neos\Ui\Domain\Model\Feedback\Operations\UpdateNodeInfo;
@@ -20,6 +21,9 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
     #[Flow\Inject]
     protected NodeTranslationService $nodeTranslationService;
 
+    #[Flow\Inject]
+    protected Translator $translator;
+
     public function apply(): void
     {
         $sourceNode = $this->getSourceNode();
@@ -31,11 +35,11 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
         $failedNodes = $this->translate($sourceNode, $copiedNode);
         if ($failedNodes === []) {
             $success = new Success();
-            $success->setMessage('The copied content was translated');
+            $success->setMessage($this->translateLabel('copyFeedback.translated'));
             $this->feedbackCollection->add($success);
         } else {
             $error = new Error();
-            $error->setMessage(count($failedNodes) . ' of the copied nodes could not be translated and still contain the original text');
+            $error->setMessage($this->translateLabel('copyFeedback.failed', [count($failedNodes)], count($failedNodes)));
             $this->feedbackCollection->add($error);
         }
 
@@ -45,6 +49,24 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
         $this->feedbackCollection->add($updateNodeInfo);
         $this->updateWorkspaceInfo();
         $this->reloadDocument();
+    }
+
+    /**
+     * The UI shows server messages as they are, so they are translated here into the editor's interface language,
+     * which the Neos UI backend controller sets as the current locale.
+     *
+     * @param array<int,mixed> $arguments
+     */
+    private function translateLabel(string $labelId, array $arguments = [], ?int $quantity = null): string
+    {
+        return (string) $this->translator->translateById(
+            $labelId,
+            $arguments,
+            $quantity,
+            null,
+            'Main',
+            'Sitegeist.LostInTranslation'
+        );
     }
 
     /**
