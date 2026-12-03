@@ -35,8 +35,12 @@
                 <target state="translated">Eingefügten Inhalt übersetzen?</target>
             </trans-unit>
             <trans-unit id="pasteDialog.titleAdoption" xml:space="preserve" approved="yes">
-                <source>Translate the copied page?</source>
-                <target state="translated">Kopierte Seite übersetzen?</target>
+                <source>Translating the copied page</source>
+                <target state="translated">Kopierte Seite wird übersetzt</target>
+            </trans-unit>
+            <trans-unit id="pasteDialog.descriptionAdoption" xml:space="preserve" approved="yes">
+                <source>The page was copied from "{source}" to "{target}" and is being translated.</source>
+                <target state="translated">Die Seite wurde von „{source}“ nach „{target}“ kopiert und wird übersetzt.</target>
             </trans-unit>
             <trans-unit id="pasteDialog.description" xml:space="preserve" approved="yes">
                 <source>The content was copied from "{source}" to "{target}". Should it be translated automatically?</source>

@@ -7,7 +7,7 @@ const pathOf = (contextPath) => (contextPath || '').split('@')[0]
 /**
  * "Create and copy" in the dimension switcher adopts the open document into the new language without translating it.
  * Once the UI focuses the new variant, the server is asked whether it can be translated; it answers with the same
- * offer feedback as for pasted nodes, so the editor gets the same dialog.
+ * offer feedback as for pasted nodes, which the dialog accepts right away and shows the progress for.
  *
  * The adoption also creates the parent documents missing in the new language. The dialog's count of them is sent
  * along, so the offer covers them too. The count stays in the state after "Create and copy" and is only reset on

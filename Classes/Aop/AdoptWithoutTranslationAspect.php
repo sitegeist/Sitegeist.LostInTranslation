@@ -10,8 +10,8 @@ use Sitegeist\LostInTranslation\ContentRepository\NodeTranslationService;
 
 /**
  * "Create and copy" in the Neos UI dimension switcher adopts a document with its content into the new language.
- * That content is not translated on adoption: the UI asks the editor afterwards and sends a TranslateAdoptedNode change
- * on a yes.
+ * That content is not translated within the adoption request, which shows the editor nothing while it runs: the UI
+ * sends a TranslateAdoptedNode change afterwards and shows the progress and the result.
  */
 #[Flow\Aspect]
 class AdoptWithoutTranslationAspect

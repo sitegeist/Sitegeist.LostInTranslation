@@ -27,7 +27,10 @@
                 <source>Translate the pasted content?</source>
             </trans-unit>
             <trans-unit id="pasteDialog.titleAdoption">
-                <source>Translate the copied page?</source>
+                <source>Translating the copied page</source>
+            </trans-unit>
+            <trans-unit id="pasteDialog.descriptionAdoption">
+                <source>The page was copied from "{source}" to "{target}" and is being translated.</source>
             </trans-unit>
             <trans-unit id="pasteDialog.description">
                 <source>The content was copied from "{source}" to "{target}". Should it be translated automatically?</source>

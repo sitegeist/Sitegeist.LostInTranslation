@@ -13,11 +13,11 @@ use Sitegeist\LostInTranslation\Ui\Feedback\OfferTranslationOfCopiedNode;
 /**
  * Sent by the UI after "Create and copy" in the dimension switcher adopted a document (the subject) into another
  * language. That request does not go through the change API, so it cannot carry feedback itself; this change answers
- * with the translation offer if the document can be translated.
+ * with the translation offer if the document can be translated, which the UI accepts right away.
  *
  * The adoption also creates the parent documents missing in the target language, with their content. The UI knows
  * how many from the variant creation dialog and passes that number, so the offer covers those parents as well and
- * the editor's answer applies to everything the adoption created.
+ * the translation covers everything the adoption created.
  */
 class OfferTranslationOfAdoptedNode extends AbstractCopiedNodeChange
 {

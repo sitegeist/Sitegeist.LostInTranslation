@@ -11,6 +11,17 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
 
     useEffect(() => registerTranslationDialog(setRequest), [])
 
+    // "Create and copy" always translates, as adoption did before; the dialog only shows the progress.
+    useEffect(() => {
+        if (request?.isAdoption) {
+            setIsTranslating(true)
+            request.translate().finally(() => {
+                setIsTranslating(false)
+                setRequest(null)
+            })
+        }
+    }, [request])
+
     if (request === null) {
         return null
     }
@@ -41,16 +52,18 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
                     <Icon icon="language" />
                     <span style={{ marginLeft: '8px' }}>
                         {request.isAdoption
-                            ? t('pasteDialog.titleAdoption', 'Translate the copied page?')
+                            ? t('pasteDialog.titleAdoption', 'Translating the copied page')
                             : t('pasteDialog.title', 'Translate the pasted content?')}
                     </span>
                 </div>
             }
             onRequestClose={keep}
             actions={[
-                <Button key="keep" style="lighter" hoverStyle="brand" disabled={isTranslating} onClick={keep}>
-                    {t('pasteDialog.keep', 'Keep original')}
-                </Button>,
+                !request.isAdoption && (
+                    <Button key="keep" style="lighter" hoverStyle="brand" disabled={isTranslating} onClick={keep}>
+                        {t('pasteDialog.keep', 'Keep original')}
+                    </Button>
+                ),
                 <Button
                     key="translate"
                     style="success"
@@ -67,14 +80,20 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
                         t('pasteDialog.translate', 'Translate')
                     )}
                 </Button>,
-            ]}
+            ].filter(Boolean)}
         >
             <div style={{ padding: '16px' }}>
-                {t(
-                    'pasteDialog.description',
-                    'The content was copied from "{source}" to "{target}". Should it be translated automatically?',
-                    params
-                )}
+                {request.isAdoption
+                    ? t(
+                          'pasteDialog.descriptionAdoption',
+                          'The page was copied from "{source}" to "{target}" and is being translated.',
+                          params
+                      )
+                    : t(
+                          'pasteDialog.description',
+                          'The content was copied from "{source}" to "{target}". Should it be translated automatically?',
+                          params
+                      )}
             </div>
         </Dialog>
     )
