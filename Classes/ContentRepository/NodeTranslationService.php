@@ -325,6 +325,23 @@ class NodeTranslationService
     }
 
     /**
+     * Whether translateAdoptedNode() would translate a node adopted from $sourceNode into the dimension of $adoptedNode.
+     *
+     * Only the `once` strategy translates on adoption; `sync` translates when the source is published to live.
+     */
+    public function canTranslateAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode): bool
+    {
+        if (!$this->canTranslateCopiedNode($sourceNode, $adoptedNode)) {
+            return false;
+        }
+
+        $targetDimensionValue = $adoptedNode->getContext()->getTargetDimensions()[$this->languageDimensionName];
+        $targetLanguagePreset = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$targetDimensionValue];
+        $translationStrategy = $targetLanguagePreset['options']['translationStrategy'] ?? self::TRANSLATION_STRATEGY_ONCE;
+        return $translationStrategy === self::TRANSLATION_STRATEGY_ONCE;
+    }
+
+    /**
      * Translates a node variant that was adopted from another language dimension together with its content.
      *
      * Adoption copies only the non-aggregate descendants, so child documents are left alone: in the target dimension
@@ -334,7 +351,7 @@ class NodeTranslationService
      */
     public function translateAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode): array
     {
-        if (!$this->canTranslateCopiedNode($sourceNode, $adoptedNode)) {
+        if (!$this->canTranslateAdoptedNode($sourceNode, $adoptedNode)) {
             return [];
         }
 

@@ -685,6 +685,33 @@ class NodeTranslationServiceTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function adoptionIntoASyncedLanguageIsNotOfferedForTranslation(): void
+    {
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $englishUserContext = $this->contextFactory->create([
+            'workspaceName' => $this->userWorkspaceName,
+            'dimensions' => ['language' => ['en']],
+            'targetDimensions' => ['language' => 'en'],
+            'invisibleContentShown' => true,
+            'removedContentShown' => true
+        ]);
+        $nodeTranslationService = $this->objectManager->get(NodeTranslationService::class);
+        $nodeInEnglish = $nodeTranslationService->withoutTranslationOnAdoption(
+            fn () => $englishUserContext->adoptNode($nodeInGerman, true)
+        );
+
+        $offeredContextPaths = $this->applyOfferTranslationOfAdoptedNode($nodeInGerman, $nodeInEnglish, 0);
+
+        $this->assertSame([], $offeredContextPaths);
+        $this->assertSame([], $nodeTranslationService->translateAdoptedNode($nodeInGerman, $nodeInEnglish));
+        $this->assertEquals('Hallo Welt!', $nodeInEnglish->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
      * Applies the change the UI sends after "Create and copy" and returns the context paths of the nodes it offers to
      * translate. The source node is handed over directly, as resolving a context path needs a site.
      *

@@ -36,7 +36,7 @@ class OfferTranslationOfAdoptedNode extends AbstractCopiedNodeChange
         $sourceNode = $this->getSourceNode();
         $adoptedNode = $this->getSubject();
         if (!$sourceNode instanceof NodeInterface
-            || !$this->nodeTranslationService->canTranslateCopiedNode($sourceNode, $adoptedNode)) {
+            || !$this->nodeTranslationService->canTranslateAdoptedNode($sourceNode, $adoptedNode)) {
             return;
         }
 
