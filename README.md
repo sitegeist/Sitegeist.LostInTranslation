@@ -57,6 +57,70 @@ Also, automatic translation for all types derived from `Neos.Neos:Node` is enabl
       automaticTranslation: true
 ```
 
+### Plain text properties with DeepL tag handling
+
+If DeepL is configured with `tag_handling: 'html'` or `tag_handling: 'xml'`, plain text properties that contain
+characters like `&`, `<` or `>` can be returned with encoded entities. For example, `Nudel & Suppe` may become
+`Pasta &amp; Soup`.
+
+Each translatable `string` property uses a `stringTranslationMode` of either `html` or `plain`. Values in `plain` mode
+are escaped before they are sent to DeepL and decoded again before they are stored on the translated node. By default,
+inline editable strings use `html` and all other strings use `plain`:
+
+```yaml
+Sitegeist:
+  LostInTranslation:
+    nodeTranslation:
+      defaultInlineEditableTranslationMode: html
+      defaultNonInlineEditableTranslationMode: plain
+```
+
+The default depends on `ui.inlineEditable` in the NodeType. A property that is rendered as an inline editable in Fusion
+without `inlineEditable: true` in its NodeType is translated in `plain` mode.
+
+To keep the previous HTML behavior for all non-inline editable strings, set `defaultNonInlineEditableTranslationMode`
+to `html`. To change a single property, set its mode explicitly:
+
+```yaml
+'Vendor.Site:Content.Example':
+  properties:
+    title:
+      type: string
+      options:
+        automaticTranslation: true
+        stringTranslationMode: html
+```
+
+This option is intended for simple `string` properties. For value object properties with translation connectors, handle
+escaping inside the connector if needed.
+
+### Retranslate View
+
+This package adds a Retranslate View to both `Neos.Neos:Document` and `Neos.Neos:Node`.
+
+If the active language preset has `options.referenceLanguage` configured, the view checks whether the current
+translation is up to date compared to that reference language. If it is outdated, editors can trigger a retranslation
+directly in the inspector.
+
+The resulting changes are created in the current workspace and can be reviewed via the normal editing and publishing
+workflow.
+
+Example configuration:
+
+```yaml
+Neos:
+  ContentRepository:
+    contentDimensions:
+      'language':
+        presets:
+          'en':
+            label: 'English'
+            values: ['en']
+            flag: 'english'
+            options:
+              referenceLanguage: 'de'
+```
+
 ## Configuration
 
 This package needs an authenticationKey for the DeepL API from <https://www.deepl.com/pro-api>.
@@ -131,6 +195,43 @@ Sitegeist:
       # The name of the language dimension. Usually needs no modification
       #
       languageDimensionName: 'language'
+
+      #
+      # To be used if editor access to the translated languages is disabled by policy.
+      # If enabled, the automated node translation will disregard the policy while translating the nodes.
+      #
+      skipAuthorizationChecks: false
+
+      excludedNodePaths: []
+
+      #
+      # Translate all object properties that have a translationConnector configured
+      # if this is set to false each property must be enabled via options.automaticTranslation
+      #
+      translateTypesWithConnectors: true
+
+      #
+      # Connectors to translate value object properties
+      #
+      # for each value object type a clas implementing the TranslationConnectorInterface
+      # can be configured to extract and apply translations
+      #
+      translationConnectors: []
+
+      #
+      # Configure behavior of the retranslation feature
+      #
+      retranslation:
+          # Nodes that are not present in the reference language are deleted
+          removeNodesWithoutSource: false
+          # All properties that are not translated are copied from the reference
+          synchronizeUntranslatedProperties: false
+          # The position is synced with the reference
+          synchronizeNodePosition: false
+          # The visibility is synced with the reference
+          synchronizeNodeVisibility: false
+          # The nodetype is synced with the reference
+          synchronizeNodeType: false
 ```
 
 To enable automated translations for a language preset, set `options.translationStrategy` to  `once`, `sync` or `none`.

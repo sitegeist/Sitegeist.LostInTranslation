@@ -69,12 +69,13 @@ Sitegeist:
       # `options.translateOnAdoption: true` for each property separately
       #
       translateInlineEditables: true
+      defaultInlineEditableTranslationMode: html
+      defaultNonInlineEditableTranslationMode: plain
 
       #
       # The name of the language dimension. Usually needs no modification
       #
       languageDimensionName: 'language'
-
 
       #
       # To be used if editor access to the translated languages is disabled by policy.
@@ -97,3 +98,34 @@ Sitegeist:
       # can be configured to extract and apply translations
       #
       translationConnectors: []
+
+      #
+      # Configure behavior of the retranslation feature
+      #
+      retranslation:
+        # Nodes that are not present in the reference language are deleted
+        removeNodesWithoutSource: false
+        # All properties that are not translated are copied from the reference
+        synchronizeUntranslatedProperties: false
+        # The position is synced with the reference
+        synchronizeNodePosition: false
+        # The visibility is synced with the reference
+        synchronizeNodeVisibility: false
+        # The nodetype is synced with the reference
+        synchronizeNodeType: false
+
+Neos:
+  Flow:
+    mvc:
+      routes:
+        Sitegeist.LostInTranslation:
+          position: "before Neos.Neos"
+    security:
+      authentication:
+        providers:
+          'Neos.Neos:Backend':
+            requestPatterns:
+              'Sitegeist.LostInTranslation:Retranslation':
+                pattern: 'ControllerObjectName'
+                patternOptions:
+                  controllerObjectNamePattern: 'Sitegeist\LostInTranslation\Controller\RetranslationController'
