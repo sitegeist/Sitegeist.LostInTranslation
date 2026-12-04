@@ -13,7 +13,9 @@ use Neos\Flow\Persistence\Doctrine\PersistenceManager;
 use Neos\Flow\Persistence\Exception\IllegalObjectTypeException;
 use Neos\Neos\Service\PublishingService;
 use Neos\Neos\Utility\NodeUriPathSegmentGenerator;
+use Psr\Log\LoggerInterface;
 use Sitegeist\LostInTranslation\Domain\TranslatableProperty\TranslatablePropertyNamesFactory;
+use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
 use Sitegeist\LostInTranslation\Utility\ArrayFlatteningUtility;
 use Sitegeist\LostInTranslation\Utility\PlainTextTranslationUtility;
@@ -132,6 +134,15 @@ class NodeTranslationService
      */
     protected array $nodesToBeTranslated = [];
 
+    #[Flow\Inject]
+    protected LoggerInterface $logger;
+
+    /**
+     * Set once the translation service failed while translating a copied tree; the rest of the tree is then reported
+     * as failed without calling the service again, as each call would only wait for its retries to run out.
+     */
+    protected bool $translationServiceFailed = false;
+
     /**
      * @param NodeInterface $node
      * @param Context $context
@@ -144,16 +155,7 @@ class NodeTranslationService
             return;
         }
 
-        if (!empty($this->excludedNodePaths)) {
-            foreach ($this->excludedNodePaths as $excludedNodePath) {
-                if (str_starts_with($node->getPath(), $excludedNodePath)) {
-                    return;
-                }
-            }
-        }
-
-        $isAutomaticTranslationEnabledForNodeType = $node->getNodeType()->getConfiguration('options.automaticTranslation') ?? true;
-        if (!$isAutomaticTranslationEnabledForNodeType) {
+        if (!$this->isAutomaticTranslationEnabledForNode($node)) {
             return;
         }
 
@@ -190,16 +192,7 @@ class NodeTranslationService
             return;
         }
 
-        if (!empty($this->excludedNodePaths)) {
-            foreach ($this->excludedNodePaths as $excludedNodePath) {
-                if (str_starts_with($node->getPath(), $excludedNodePath)) {
-                    return;
-                }
-            }
-        }
-
-        $isAutomaticTranslationEnabledForNodeType = $node->getNodeType()->getConfiguration('options.automaticTranslation') ?? true;
-        if (!$isAutomaticTranslationEnabledForNodeType) {
+        if (!$this->isAutomaticTranslationEnabledForNode($node)) {
             return;
         }
 
@@ -255,11 +248,127 @@ class NodeTranslationService
      */
     public function translateNode(NodeInterface $sourceNode, NodeInterface $targetNode, Context $context): void
     {
-        $translatableProperties = $this->translatablePropertiesFactory->createForNodeType($sourceNode->getNodeType());
+        $this->translateNodeProperties($sourceNode, $targetNode, $context, false);
+    }
 
-        $sourceDimensionValue = $sourceNode->getContext()->getTargetDimensions()[$this->languageDimensionName];
-        $targetDimensionValue = $context->getTargetDimensions()[$this->languageDimensionName];
+    /**
+     * Whether translateCopiedNode() would translate a node copied from $sourceNode into the dimension of $copiedNode.
+     */
+    public function canTranslateCopiedNode(NodeInterface $sourceNode, NodeInterface $copiedNode): bool
+    {
+        if (!$this->enabled) {
+            return false;
+        }
 
+        $sourceDimensionValue = $sourceNode->getContext()->getTargetDimensions()[$this->languageDimensionName] ?? null;
+        $targetDimensionValue = $copiedNode->getContext()->getTargetDimensions()[$this->languageDimensionName] ?? null;
+        if ($sourceDimensionValue === null || $targetDimensionValue === null || $sourceDimensionValue === $targetDimensionValue) {
+            return false;
+        }
+
+        $targetLanguagePreset = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$targetDimensionValue] ?? null;
+        if (!is_array($targetLanguagePreset)) {
+            return false;
+        }
+        $translationStrategy = $targetLanguagePreset['options']['translationStrategy'] ?? self::TRANSLATION_STRATEGY_ONCE;
+        if ($translationStrategy === self::TRANSLATION_STRATEGY_NONE) {
+            return false;
+        }
+
+        [$sourceLanguage, $targetLanguage] = $this->resolveDeepLLanguages($sourceDimensionValue, $targetDimensionValue);
+        return $sourceLanguage !== '' && $targetLanguage !== '' && $sourceLanguage !== $targetLanguage;
+    }
+
+    /**
+     * Translates a node copied from another language dimension, including all its descendants.
+     *
+     * A copy keeps the node names of its originals but not always their identifiers, so descendants are paired by
+     * name. A node whose translation fails keeps the source texts and is returned, so the caller can report it.
+     *
+     * @param NodeInterface $sourceNode
+     * @param NodeInterface $copiedNode
+     * @return NodeInterface[] the copied nodes whose translation failed
+     */
+    public function translateCopiedNode(NodeInterface $sourceNode, NodeInterface $copiedNode): array
+    {
+        if (!$this->canTranslateCopiedNode($sourceNode, $copiedNode)) {
+            return [];
+        }
+
+        $this->translationServiceFailed = false;
+        try {
+            return $this->translateCopiedNodeRecursively($sourceNode, $copiedNode);
+        } finally {
+            $this->translationServiceFailed = false;
+        }
+    }
+
+    /**
+     * @param NodeInterface $sourceNode
+     * @param NodeInterface $copiedNode
+     * @return NodeInterface[]
+     */
+    protected function translateCopiedNodeRecursively(NodeInterface $sourceNode, NodeInterface $copiedNode): array
+    {
+        $failedNodes = $this->translateNodeOrReportFailure($sourceNode, $copiedNode);
+
+        foreach ($sourceNode->getChildNodes() as $sourceChildNode) {
+            $copiedChildNode = $copiedNode->getNode($sourceChildNode->getName());
+            if ($copiedChildNode instanceof NodeInterface) {
+                array_push($failedNodes, ...$this->translateCopiedNodeRecursively($sourceChildNode, $copiedChildNode));
+            }
+        }
+
+        return $failedNodes;
+    }
+
+    /**
+     * @return NodeInterface[] $targetNode if its translation failed, otherwise nothing
+     */
+    protected function translateNodeOrReportFailure(NodeInterface $sourceNode, NodeInterface $targetNode): array
+    {
+        if (!$this->isAutomaticTranslationEnabledForNode($targetNode)) {
+            return [];
+        }
+
+        if ($this->translationServiceFailed) {
+            return [$targetNode];
+        }
+
+        try {
+            $this->translateNodeProperties($sourceNode, $targetNode, $targetNode->getContext(), true);
+        } catch (TranslationFailedException) {
+            $this->translationServiceFailed = true;
+            return [$targetNode];
+        } catch (\Exception $exception) {
+            $this->logger->error(
+                sprintf('Translating the copied node %s failed: %s', $targetNode->getContextPath(), $exception->getMessage()),
+                ['exception' => $exception]
+            );
+            return [$targetNode];
+        }
+
+        return [];
+    }
+
+    /**
+     * The label of the language preset the node is in, for messages to the editor.
+     */
+    public function getLanguageLabel(NodeInterface $node): string
+    {
+        $dimensionValue = (string) ($node->getContext()->getTargetDimensions()[$this->languageDimensionName] ?? '');
+        $label = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$dimensionValue]['label'] ?? null;
+        return is_string($label) ? $label : $dimensionValue;
+    }
+
+    /**
+     * A preset's `deeplLanguage` option overrides the language derived from the dimension value; a value of the form
+     * "source:target" names different DeepL languages for the two directions.
+     *
+     * @return array{0: string, 1: string} the DeepL source and target language
+     */
+    protected function resolveDeepLLanguages(string $sourceDimensionValue, string $targetDimensionValue): array
+    {
         $sourceLanguage = explode('_', $sourceDimensionValue)[0];
         $targetLanguage = explode('_', $targetDimensionValue)[0];
 
@@ -281,6 +390,41 @@ class NodeTranslationService
                 $targetLanguage = $targetLanguageParts[1];
             }
         }
+
+        return [$sourceLanguage, $targetLanguage];
+    }
+
+    protected function isAutomaticTranslationEnabledForNode(NodeInterface $node): bool
+    {
+        foreach ($this->excludedNodePaths as $excludedNodePath) {
+            if (str_starts_with($node->getPath(), $excludedNodePath)) {
+                return false;
+            }
+        }
+
+        return (bool) ($node->getNodeType()->getConfiguration('options.automaticTranslation') ?? true);
+    }
+
+    /**
+     * @param NodeInterface $sourceNode
+     * @param NodeInterface $targetNode
+     * @param Context $context
+     * @param bool $failOnError
+     * @return void
+     * @throws TranslationFailedException only if $failOnError is set
+     */
+    protected function translateNodeProperties(
+        NodeInterface $sourceNode,
+        NodeInterface $targetNode,
+        Context $context,
+        bool $failOnError,
+    ): void {
+        $translatableProperties = $this->translatablePropertiesFactory->createForNodeType($sourceNode->getNodeType());
+
+        $sourceDimensionValue = $sourceNode->getContext()->getTargetDimensions()[$this->languageDimensionName];
+        $targetDimensionValue = $context->getTargetDimensions()[$this->languageDimensionName];
+
+        [$sourceLanguage, $targetLanguage] = $this->resolveDeepLLanguages($sourceDimensionValue, $targetDimensionValue);
         if (empty($sourceLanguage) || empty($targetLanguage) || ($sourceLanguage == $targetLanguage)) {
             return;
         }
@@ -318,7 +462,17 @@ class NodeTranslationService
                 $translatableProperties
             );
             /** @var array<non-empty-string, string> $translatedPropertiesDeflated */
-            $translatedPropertiesDeflated = $this->translationService->translate($propertiesToTranslateEncoded, $targetLanguage, $sourceLanguage);
+            $translatedPropertiesDeflated = $failOnError
+                ? $this->translationService->translateOrFail(
+                    $propertiesToTranslateEncoded,
+                    $targetLanguage,
+                    $sourceLanguage,
+                )
+                : $this->translationService->translate(
+                    $propertiesToTranslateEncoded,
+                    $targetLanguage,
+                    $sourceLanguage,
+                );
             $translatedPropertiesDecoded = PlainTextTranslationUtility::decodePlainTextProperties(
                 $translatedPropertiesDeflated,
                 $translatableProperties

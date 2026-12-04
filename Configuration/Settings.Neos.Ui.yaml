@@ -7,10 +7,15 @@ Neos:
             - Main
             - 'NodeTypes/*'
     Ui:
+      frontendConfiguration:
+        'Sitegeist.LostInTranslation':
+          enabled: '${Configuration.setting("Sitegeist.LostInTranslation.nodeTranslation.enabled")}'
+          languageDimensionName: '${Configuration.setting("Sitegeist.LostInTranslation.nodeTranslation.languageDimensionName")}'
       changes:
         types:
           'Sitegeist.LostInTranslation:AddMissingTranslations': Sitegeist\LostInTranslation\Ui\Changes\AddMissingTranslations
           'Sitegeist.LostInTranslation:UpdateOutdatedTranslations': Sitegeist\LostInTranslation\Ui\Changes\UpdateOutdatedTranslations
+          'Sitegeist.LostInTranslation:TranslateCopiedNode': Sitegeist\LostInTranslation\Ui\Changes\TranslateCopiedNode
 
       resources:
         javascript:

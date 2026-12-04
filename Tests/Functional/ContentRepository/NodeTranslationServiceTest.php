@@ -20,6 +20,7 @@ use Neos\Flow\Persistence\Exception\IllegalObjectTypeException;
 use Neos\Flow\Utility\Algorithms;
 use PHPUnit\Framework\MockObject\MockObject;
 use Sitegeist\LostInTranslation\ContentRepository\NodeTranslationService;
+use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
 use Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLTranslationService;
 use Sitegeist\LostInTranslation\Tests\Functional\AbstractFunctionalTestCase;
 
@@ -504,6 +505,146 @@ class NodeTranslationServiceTest extends AbstractFunctionalTestCase
 
         $this->assertTrue(is_null($nodeInGerman), 'The node in German was removed');
         $this->assertTrue(is_null($nodeInEnglish), 'The node in English was removed');
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeCopiedFromGermanIntoItalianIsTranslatedIncludingChildNodes(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')->willReturnCallback(
+            function (array $texts, string $targetLanguage, ?string $sourceLanguage) {
+                $this->assertEquals('it', $targetLanguage);
+                $this->assertEquals('de', $sourceLanguage);
+                return array_map(fn (string $text) => 'it: ' . $text, $texts);
+            }
+        );
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertSame([], $failedNodes);
+        $this->assertEquals('it: Hallo Welt!', $copiedNodeInItalian->getProperty('inlineEditableStringProperty'), 'The inline editable property was translated into Italian');
+        $this->assertEquals('Hallo Welt!', $copiedNodeInItalian->getProperty('stringProperty'), 'The non-inline editable property was not translated');
+        $this->assertEquals('it: Hallo Kind!', $copiedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'), 'The child node was translated into Italian');
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function plainTextPropertiesOfCopiedNodesAreEncodedBeforeAndDecodedAfterTranslation(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')
+            ->with(['plainTextStringProperty' => 'Wellness &amp; Spa'], 'it', 'de')
+            ->willReturn(['plainTextStringProperty' => 'Benessere &amp; Spa']);
+
+        $nodeInGerman = $this->createTestNode(['plainTextStringProperty' => 'Wellness & Spa']);
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertSame([], $failedNodes);
+        $this->assertEquals('Benessere & Spa', $copiedNodeInItalian->getProperty('plainTextStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeCopiedFromGermanKeepsTheGermanTextAndIsReportedWhenTheTranslationFails(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')->willThrowException(new TranslationFailedException('something went sideways'));
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertCount(2, $failedNodes, 'Both the copied node and its child node are reported');
+        $this->assertEquals('Hallo Welt!', $copiedNodeInItalian->getProperty('inlineEditableStringProperty'));
+        $this->assertEquals('Hallo Kind!', $copiedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeCopiedFromGermanStopsCallingTheTranslationServiceAfterTheFirstFailure(): void
+    {
+        $this->deeplServiceMock->expects($this->once())->method('translateOrFail')
+            ->willThrowException(new TranslationFailedException('quota exceeded'));
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertCount(2, $failedNodes, 'The child node is reported without another call to the translation service');
+        $this->assertEquals('Hallo Kind!', $copiedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeCopiedFromGermanIsReportedWhenTranslatingItFailsUnexpectedly(): void
+    {
+        $this->deeplServiceMock->method('translateOrFail')->willReturnCallback(
+            function (array $texts) {
+                if (in_array('Hallo Welt!', $texts, true)) {
+                    throw new \RuntimeException('unexpected');
+                }
+                return array_map(fn (string $text) => 'it: ' . $text, $texts);
+            }
+        );
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $copiedNodeInItalian = $nodeInGerman->copyInto($this->italianUserContext->getRootNode(), 'copied-node');
+
+        $failedNodes = $this->objectManager->get(NodeTranslationService::class)->translateCopiedNode($nodeInGerman, $copiedNodeInItalian);
+
+        $this->assertCount(1, $failedNodes);
+        $this->assertEquals('Hallo Welt!', $copiedNodeInItalian->getProperty('inlineEditableStringProperty'));
+        $this->assertEquals('it: Hallo Kind!', $copiedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'), 'The remaining nodes are still translated');
+    }
+
+    /**
+     * @test
+     * @return void
+     * @throws Exception
+     */
+    public function nodeAdoptedFromGermanIntoItalianIsTranslatedIncludingItsContent(): void
+    {
+        $this->deeplServiceMock->method('translate')->willReturnCallback(
+            fn (array $texts) => array_map(fn (string $text) => 'it: ' . $text, $texts)
+        );
+
+        $nodeInGerman = $this->createTestNodeWithChildNode('Hallo Welt!', 'Hallo Kind!');
+        $adoptedNodeInItalian = $this->italianUserContext->adoptNode($nodeInGerman, true);
+
+        $this->assertEquals('it: Hallo Welt!', $adoptedNodeInItalian->getProperty('inlineEditableStringProperty'));
+        $this->assertEquals('Hallo Welt!', $adoptedNodeInItalian->getProperty('stringProperty'), 'The non-inline editable property was not translated');
+        $this->assertEquals('it: Hallo Kind!', $adoptedNodeInItalian->getNode('child-node')->getProperty('inlineEditableStringProperty'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    protected function createTestNodeWithChildNode(string $text, string $childText): NodeInterface
+    {
+        $node = $this->createTestNode(['inlineEditableStringProperty' => $text, 'stringProperty' => $text]);
+        $childNode = $node->createNode('child-node', $this->getNodeType('Sitegeist.LostInTranslation.Testing:NodeWithAutomaticTranslation'), Algorithms::generateUUID());
+        $childNode->setProperty('inlineEditableStringProperty', $childText);
+        return $node;
     }
 
     /**
