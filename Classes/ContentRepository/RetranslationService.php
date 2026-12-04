@@ -101,6 +101,7 @@ class RetranslationService
         }
 
         foreach ($targetNode->getChildNodes('Neos.Neos:Content,Neos.Neos:ContentCollection') as $targetChildNode) {
+            /** @var Node $targetChildNode */
             if (array_key_exists($targetChildNode->getIdentifier(), $sourceNodeByIdentifier)) {
                 $sourceChildNode = $sourceNodeByIdentifier[$targetChildNode->getIdentifier()];
                 if ($targetChildNode->getIndex() !== $sourceChildNode->getIndex()) {
