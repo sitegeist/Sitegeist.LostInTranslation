@@ -5,21 +5,30 @@ import { Button, Dialog, Icon } from '@neos-project/react-ui-components'
 
 import { registerTranslationDialog } from './translationRequest'
 
+const STUCK_AFTER_MS = 60000
+
 const TranslatePasteDialog = ({ i18nRegistry }) => {
     const [request, setRequest] = useState(null)
     const [isTranslating, setIsTranslating] = useState(false)
+    const [isStuck, setIsStuck] = useState(false)
 
     useEffect(() => registerTranslationDialog(setRequest), [])
 
-    // "Create and copy" always translates, as adoption did before; the dialog only shows the progress.
+    // A translation the editor did not start here runs until `finished` settles. If the request behind it fails, that
+    // may never happen, so the editor can close the dialog after a while.
     useEffect(() => {
-        if (request?.isAdoption) {
-            setIsTranslating(true)
-            request.translate().finally(() => {
-                setIsTranslating(false)
-                setRequest(null)
-            })
+        if (!request?.isAdoption) {
+            return undefined
         }
+        setIsTranslating(true)
+        setIsStuck(false)
+        const stuckTimer = setTimeout(() => setIsStuck(true), STUCK_AFTER_MS)
+        request.finished.finally(() => {
+            clearTimeout(stuckTimer)
+            setIsTranslating(false)
+            setRequest(null)
+        })
+        return () => clearTimeout(stuckTimer)
     }, [request])
 
     if (request === null) {
@@ -33,7 +42,7 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
         setRequest(null)
     }
     const keep = () => {
-        if (!isTranslating) {
+        if (!isTranslating || isStuck) {
             close()
         }
     }
@@ -59,6 +68,11 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
             }
             onRequestClose={keep}
             actions={[
+                request.isAdoption && isStuck && (
+                    <Button key="close" style="lighter" hoverStyle="brand" onClick={close}>
+                        {t('pasteDialog.close', 'Close')}
+                    </Button>
+                ),
                 !request.isAdoption && (
                     <Button key="keep" style="lighter" hoverStyle="brand" disabled={isTranslating} onClick={keep}>
                         {t('pasteDialog.keep', 'Keep original')}
@@ -86,7 +100,7 @@ const TranslatePasteDialog = ({ i18nRegistry }) => {
                 {request.isAdoption
                     ? t(
                           'pasteDialog.descriptionAdoption',
-                          'The page was copied from "{source}" to "{target}" and is being translated.',
+                          'The page is being copied to "{target}" and translated.',
                           params
                       )
                     : t(

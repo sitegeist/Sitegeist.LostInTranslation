@@ -13,6 +13,7 @@ use Neos\Flow\Persistence\Doctrine\PersistenceManager;
 use Neos\Flow\Persistence\Exception\IllegalObjectTypeException;
 use Neos\Neos\Service\PublishingService;
 use Neos\Neos\Utility\NodeUriPathSegmentGenerator;
+use Psr\Log\LoggerInterface;
 use Sitegeist\LostInTranslation\Domain\TranslatableProperty\TranslatablePropertyNamesFactory;
 use Sitegeist\LostInTranslation\Domain\TranslationFailedException;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
@@ -133,25 +134,14 @@ class NodeTranslationService
      */
     protected array $nodesToBeTranslated = [];
 
-    protected bool $translationOnAdoptionSuspended = false;
+    #[Flow\Inject]
+    protected LoggerInterface $logger;
 
     /**
-     * Runs $callback without translating the nodes it adopts, so the editor can decide about the translation afterwards.
-     *
-     * @template T
-     * @param \Closure(): T $callback
-     * @return T
+     * Set once the translation service failed while translating a copied tree; the rest of the tree is then reported
+     * as failed without calling the service again, as each call would only wait for its retries to run out.
      */
-    public function withoutTranslationOnAdoption(\Closure $callback): mixed
-    {
-        $previousValue = $this->translationOnAdoptionSuspended;
-        $this->translationOnAdoptionSuspended = true;
-        try {
-            return $callback();
-        } finally {
-            $this->translationOnAdoptionSuspended = $previousValue;
-        }
-    }
+    protected bool $translationServiceFailed = false;
 
     /**
      * @param NodeInterface $node
@@ -161,7 +151,7 @@ class NodeTranslationService
      */
     public function afterAdoptNode(NodeInterface $node, Context $context, bool $recursive): void
     {
-        if (!$this->enabled || $this->translationOnAdoptionSuspended) {
+        if (!$this->enabled) {
             return;
         }
 
@@ -276,7 +266,10 @@ class NodeTranslationService
             return false;
         }
 
-        $targetLanguagePreset = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$targetDimensionValue];
+        $targetLanguagePreset = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$targetDimensionValue] ?? null;
+        if (!is_array($targetLanguagePreset)) {
+            return false;
+        }
         $translationStrategy = $targetLanguagePreset['options']['translationStrategy'] ?? self::TRANSLATION_STRATEGY_ONCE;
         if ($translationStrategy === self::TRANSLATION_STRATEGY_NONE) {
             return false;
@@ -302,7 +295,12 @@ class NodeTranslationService
             return [];
         }
 
-        return $this->translateCopiedNodeRecursively($sourceNode, $copiedNode);
+        $this->translationServiceFailed = false;
+        try {
+            return $this->translateCopiedNodeRecursively($sourceNode, $copiedNode);
+        } finally {
+            $this->translationServiceFailed = false;
+        }
     }
 
     /**
@@ -325,60 +323,6 @@ class NodeTranslationService
     }
 
     /**
-     * Whether translateAdoptedNode() would translate a node adopted from $sourceNode into the dimension of $adoptedNode.
-     *
-     * Only the `once` strategy translates on adoption; `sync` translates when the source is published to live.
-     */
-    public function canTranslateAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode): bool
-    {
-        if (!$this->canTranslateCopiedNode($sourceNode, $adoptedNode)) {
-            return false;
-        }
-
-        $targetDimensionValue = $adoptedNode->getContext()->getTargetDimensions()[$this->languageDimensionName];
-        $targetLanguagePreset = $this->contentDimensionConfiguration[$this->languageDimensionName]['presets'][$targetDimensionValue];
-        $translationStrategy = $targetLanguagePreset['options']['translationStrategy'] ?? self::TRANSLATION_STRATEGY_ONCE;
-        return $translationStrategy === self::TRANSLATION_STRATEGY_ONCE;
-    }
-
-    /**
-     * Translates a node variant that was adopted from another language dimension together with its content.
-     *
-     * Adoption copies only the non-aggregate descendants, so child documents are left alone: in the target dimension
-     * they are either missing or variants with content of their own. Variants share the identifier of their source.
-     *
-     * @return NodeInterface[] the adopted nodes whose translation failed
-     */
-    public function translateAdoptedNode(NodeInterface $sourceNode, NodeInterface $adoptedNode): array
-    {
-        if (!$this->canTranslateAdoptedNode($sourceNode, $adoptedNode)) {
-            return [];
-        }
-
-        return $this->translateAdoptedNodeRecursively($sourceNode, $adoptedNode);
-    }
-
-    /**
-     * @return NodeInterface[]
-     */
-    protected function translateAdoptedNodeRecursively(NodeInterface $sourceNode, NodeInterface $adoptedNode): array
-    {
-        $failedNodes = $this->translateNodeOrReportFailure($sourceNode, $adoptedNode);
-
-        foreach ($sourceNode->getChildNodes() as $sourceChildNode) {
-            if ($sourceChildNode->getNodeType()->isAggregate()) {
-                continue;
-            }
-            $adoptedChildNode = $adoptedNode->getContext()->getNodeByIdentifier($sourceChildNode->getIdentifier());
-            if ($adoptedChildNode instanceof NodeInterface) {
-                array_push($failedNodes, ...$this->translateAdoptedNodeRecursively($sourceChildNode, $adoptedChildNode));
-            }
-        }
-
-        return $failedNodes;
-    }
-
-    /**
      * @return NodeInterface[] $targetNode if its translation failed, otherwise nothing
      */
     protected function translateNodeOrReportFailure(NodeInterface $sourceNode, NodeInterface $targetNode): array
@@ -387,9 +331,20 @@ class NodeTranslationService
             return [];
         }
 
+        if ($this->translationServiceFailed) {
+            return [$targetNode];
+        }
+
         try {
             $this->translateNodeProperties($sourceNode, $targetNode, $targetNode->getContext(), true);
         } catch (TranslationFailedException) {
+            $this->translationServiceFailed = true;
+            return [$targetNode];
+        } catch (\Exception $exception) {
+            $this->logger->error(
+                sprintf('Translating the copied node %s failed: %s', $targetNode->getContextPath(), $exception->getMessage()),
+                ['exception' => $exception]
+            );
             return [$targetNode];
         }
 

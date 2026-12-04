@@ -32,7 +32,7 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
         }
 
         $copiedNode = $this->getSubject();
-        $failedNodes = $this->translate($sourceNode, $copiedNode);
+        $failedNodes = $this->nodeTranslationService->translateCopiedNode($sourceNode, $copiedNode);
         if ($failedNodes === []) {
             $success = new Success();
             $success->setMessage($this->translateLabel('copyFeedback.translated'));
@@ -67,13 +67,5 @@ class TranslateCopiedNode extends AbstractCopiedNodeChange
             'Main',
             'Sitegeist.LostInTranslation'
         );
-    }
-
-    /**
-     * @return NodeInterface[] the nodes whose translation failed
-     */
-    protected function translate(NodeInterface $sourceNode, NodeInterface $copiedNode): array
-    {
-        return $this->nodeTranslationService->translateCopiedNode($sourceNode, $copiedNode);
     }
 }

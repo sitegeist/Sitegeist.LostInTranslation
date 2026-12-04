@@ -18,6 +18,15 @@ export function registerTranslationDialog(show) {
  */
 export function askForTranslation(request) {
     if (showDialog !== null) {
-        showDialog(request)
+        showDialog({ ...request, isAdoption: false })
+    }
+}
+
+/**
+ * Shows that a translation the editor did not have to confirm is running, until `request.finished` settles.
+ */
+export function showTranslationProgress(request) {
+    if (showDialog !== null) {
+        showDialog({ ...request, isAdoption: true })
     }
 }

@@ -47,7 +47,6 @@ class OfferTranslationOfCopiedNodeAspect
                 $copiedNode,
                 $this->nodeTranslationService->getLanguageLabel($sourceNode),
                 $this->nodeTranslationService->getLanguageLabel($copiedNode),
-                OfferTranslationOfCopiedNode::TRANSLATE_COPIED_NODE,
             ),
         );
     }

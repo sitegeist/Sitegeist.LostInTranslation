@@ -3,7 +3,7 @@ import { registerRetranslateView } from '@sitegeist/lostintranslation-retranslat
 
 import { registerCopyAndTranslate } from './CopyAndTranslate'
 
-manifest('@sitegeist/lostintranslation', {}, (globalRegistry) => {
+manifest('@sitegeist/lostintranslation', {}, (globalRegistry, { frontendConfiguration }) => {
     registerRetranslateView(globalRegistry)
-    registerCopyAndTranslate(globalRegistry)
+    registerCopyAndTranslate(globalRegistry, frontendConfiguration)
 })
