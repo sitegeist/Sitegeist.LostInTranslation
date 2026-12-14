@@ -53,8 +53,7 @@ class TranslationCommandHookFactory implements CommandHookFactoryInterface
                 $this->translationService,
                 $languageDimension,
                 $this->aiSystemTranslationRuntimeState,
-                $this->nodeUriPathSegmentGenerator,
-                $this->experimentalApplyHtmlEntityDecodeAfterTranslation,
+                $this->nodeUriPathSegmentGenerator
             );
         } else {
             throw new \Exception(sprintf('Language dimension %s was not found in content repository %s', $this->languageDimensionName, $commandHooksFactoryDependencies->contentRepositoryId->value));

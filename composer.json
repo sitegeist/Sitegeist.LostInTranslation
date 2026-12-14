@@ -23,7 +23,7 @@
 	"require-dev": {
 		"neos/buildessentials": "^9.0",
 		"squizlabs/php_codesniffer": "^3.7",
-		"phpunit/phpunit": "^9",
+		"phpunit/phpunit": "^11.5.58",
 		"mockery/mockery": "@stable",
 		"mikey179/vfsstream": "@stable",
 		"fakerphp/faker": "^1.23.0",

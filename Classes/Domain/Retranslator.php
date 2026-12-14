@@ -32,6 +32,7 @@ use Sitegeist\LostInTranslation\ContentRepository\StaleTranslationProjection\Sta
 use Sitegeist\LostInTranslation\Domain\Directive\DimensionValueDirectiveFactory;
 use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirectiveFactory;
 use Sitegeist\LostInTranslation\Utility\ArrayFlatteningUtility;
+use Sitegeist\LostInTranslation\Utility\PlainTextTranslationUtility;
 
 /**
  * Driver that brings a target-language dimension subtree back in sync with its source (reference)
@@ -65,9 +66,6 @@ class Retranslator
 
     #[Flow\InjectConfiguration(path: 'nodeTranslation.languageDimensionName')]
     protected string $languageDimensionName;
-
-    #[Flow\InjectConfiguration(path: 'nodeTranslation.experimental-applyHtmlEntityDecodeAfterTranslation')]
-    protected bool $experimentalApplyHtmlEntityDecodeAfterTranslation = false;
 
     /**
      * Retranslate the subtree below `$nodeAggregateId` into `$targetDimensionSpacePoint`.
@@ -459,19 +457,16 @@ class Retranslator
 
         // deflate → translate → enflate so DeepL sees one string per leaf, connectors get reassembled.
         $deflated = ArrayFlatteningUtility::deflate($propertiesToTranslate);
+        $encoded = PlainTextTranslationUtility::encodePlainTextProperties($deflated, $directive->translatablePropertyNames);
         /** @var array<non-empty-string, string> $translatedDeflated */
         $translatedDeflated = $this->translationService->translate(
-            $deflated,
+            $encoded,
             $targetDeeplLanguage,
             $sourceDeeplLanguage,
         );
-        if ($this->experimentalApplyHtmlEntityDecodeAfterTranslation) {
-            $translatedDeflated = array_map(
-                static fn (string $value): string => html_entity_decode($value),
-                $translatedDeflated,
-            );
-        }
-        $translatedProperties = ArrayFlatteningUtility::enflate($translatedDeflated);
+        /** @var array<non-empty-string, string> $translatedDecoded */
+        $translatedDecoded = PlainTextTranslationUtility::decodePlainTextProperties($translatedDeflated, $directive->translatablePropertyNames);
+        $translatedProperties = ArrayFlatteningUtility::enflate($translatedDecoded);
 
         $propertiesToSet = [];
         foreach ($translatedProperties as $name => $translatedValue) {

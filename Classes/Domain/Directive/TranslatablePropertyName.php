@@ -14,7 +14,8 @@ readonly class TranslatablePropertyName
      */
     public function __construct(
         public PropertyName $propertyName,
-        public ?TranslationConnectorInterface $translationConnector = null
+        public ?TranslationConnectorInterface $translationConnector = null,
+        public ?StringTranslationMode $stringTranslationMode = null
     ) {
     }
 }

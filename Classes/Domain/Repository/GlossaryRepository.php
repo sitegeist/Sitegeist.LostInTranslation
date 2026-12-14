@@ -10,9 +10,12 @@ use Sitegeist\LostInTranslation\Domain\Model\Glossary;
 
 /**
  * @Flow\Scope("singleton")
+ * @phpstan-ignore missingType.generics
  */
 class GlossaryRepository extends Repository
 {
+    protected $entityClassName = Glossary::class;
+
     public function findOneBySourceAndTargetLanguageKey(string $sourceLanguageKey, string $targetLanguageKey): ?Glossary
     {
         // at the moment glossaries have only the language part and no country

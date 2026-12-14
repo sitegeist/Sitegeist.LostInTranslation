@@ -71,6 +71,17 @@ Sitegeist:
       translateInlineEditables: true
 
       #
+      # Inline-editable properties are treated as html by default
+      #
+      defaultInlineEditableTranslationMode: html
+
+      #
+      # Non-inline-editable properties are treated as plaintest by default
+      # and are encoded before sending to deepl
+      #
+      defaultNonInlineEditableTranslationMode: plain
+
+      #
       # The name of the content repository to fetch dimension configurations from
       #
       contentRepositoryIdentifier: 'default'

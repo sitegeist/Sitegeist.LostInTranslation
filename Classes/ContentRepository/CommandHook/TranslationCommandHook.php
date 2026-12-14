@@ -27,6 +27,7 @@ use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirectiveFac
 use Sitegeist\LostInTranslation\Domain\Directive\TranslatablePropertyName;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
 use Sitegeist\LostInTranslation\Utility\ArrayFlatteningUtility;
+use Sitegeist\LostInTranslation\Utility\PlainTextTranslationUtility;
 
 final class TranslationCommandHook implements CommandHookInterface
 {
@@ -40,7 +41,6 @@ final class TranslationCommandHook implements CommandHookInterface
         private readonly ContentDimension $languageDimension,
         private readonly AISystemTranslationRuntimeState $aiSystemTranslationRuntimeState,
         private readonly NodeUriPathSegmentGenerator $nodeUriPathSegmentGenerator,
-        private readonly bool $experimentalApplyHtmlEntityDecodeAfterTranslation,
     ) {
     }
 
@@ -206,19 +206,22 @@ final class TranslationCommandHook implements CommandHookInterface
 
         if (count($propertiesToTranslate) > 0) {
             $propertiesToTranslateDeflated = ArrayFlatteningUtility::deflate($propertiesToTranslate);
+            $propertiesToTranslateEncoded = PlainTextTranslationUtility::encodePlainTextProperties(
+                $propertiesToTranslateDeflated,
+                $translationDirective->translatablePropertyNames
+            );
             /** @var array<non-empty-string, string> $translatedPropertiesDeflated */
             $translatedPropertiesDeflated = $this->translationService->translate(
-                $propertiesToTranslateDeflated,
+                $propertiesToTranslateEncoded,
                 $targetDeeplLanguage,
                 $sourceDeeplLanguage,
             );
-            if ($this->experimentalApplyHtmlEntityDecodeAfterTranslation) {
-                $translatedPropertiesDeflated = array_map(
-                    fn(string $value): string => html_entity_decode($value),
-                    $translatedPropertiesDeflated
-                );
-            }
-            $translatedProperties = ArrayFlatteningUtility::enflate($translatedPropertiesDeflated);
+            /** @var array<non-empty-string, string> $translatedPropertiesDecoded */
+            $translatedPropertiesDecoded = PlainTextTranslationUtility::decodePlainTextProperties(
+                $translatedPropertiesDeflated,
+                $translationDirective->translatablePropertyNames
+            );
+            $translatedProperties = ArrayFlatteningUtility::enflate($translatedPropertiesDecoded);
         } else {
             $translatedProperties = [];
         }
