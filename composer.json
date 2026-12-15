@@ -5,7 +5,7 @@
 	"license": "GPL-3.0-or-later",
 	"require": {
 		"php": ">=8.2.0",
-		"deeplcom/deepl-php": "~1.11.0",
+		"deepl/deepl-php": "~1.11.0",
 		"neos/neos": "^9.0.0",
 		"neos/contentrepository-core": "^9.0.0",
 		"neos/http-factories": "^9.0.0"
