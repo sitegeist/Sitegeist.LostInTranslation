@@ -7,6 +7,7 @@ namespace Sitegeist\LostInTranslation\Domain\Directive;
 use Neos\ContentRepository\Core\CommandHandler\Commands;
 use Neos\ContentRepository\Core\Dimension\ContentDimension;
 use Neos\ContentRepository\Core\Dimension\ContentDimensionValue;
+use Neos\ContentRepository\Core\DimensionSpace\AbstractDimensionSpacePoint;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 
 class DimensionValueDirectiveFactory
@@ -31,7 +32,7 @@ class DimensionValueDirectiveFactory
         throw new \Exception(sprintf("language ContentDimensionValue %s could not be handled", $contentDimensionValue->value));
     }
 
-    public function tryCreateForDimensionAndOriginDimensionSpacePoint(ContentDimension $languageDimension, OriginDimensionSpacePoint $dimensionSpacePoint): ?DimensionValueDirective
+    public function tryCreateForDimensionAndOriginDimensionSpacePoint(ContentDimension $languageDimension, AbstractDimensionSpacePoint $dimensionSpacePoint): ?DimensionValueDirective
     {
         $coordinate = $dimensionSpacePoint->getCoordinate($languageDimension->id);
         if ($coordinate === null) {
