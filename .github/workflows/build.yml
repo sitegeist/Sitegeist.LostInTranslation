@@ -3,10 +3,10 @@ name: build
 on:
   push:
     branches:
-      - '3.0'
+      - '3.*'
   pull_request:
     branches:
-      - '3.0'
+      - '3.*'
 
 jobs:
   test:
@@ -15,8 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-versions: ['8.2', '8.3', '8.4']
-        neos-versions: ['9.0', '9.1']
+        php-versions: ['8.4']
+        neos-versions: ['9.2']
+        include:
+          - php-versions: '8.2'
+            neos-versions: '9.0'
+          - php-versions: '8.3'
+            neos-versions: '9.1'
     runs-on: ubuntu-latest
 
     env:
@@ -34,7 +39,7 @@ jobs:
 
       - name: Install Neos Project
         run: |
-          composer create --no-scripts --no-install neos/neos-base-distribution "${{ env.NEOS_FOLDER }}" "^${{ matrix.neos-versions }}"
+          composer create --no-scripts --no-install neos/neos-base-distribution "${{ env.NEOS_FOLDER }}" "~${{ matrix.neos-versions }}.0"
           cd "${{ env.NEOS_FOLDER }}"
           composer config --no-plugins allow-plugins.neos/composer-plugin true
 
@@ -84,9 +89,9 @@ jobs:
       - name: Run unit tests
         run: |
           cd "${{ env.NEOS_FOLDER }}"
-          bin/phpunit --colors --stop-on-failure -c ${{ env.DIST_FOLDER }}/Tests/UnitTests.xml --testsuite "LostInTranslation" --verbose
+          bin/phpunit --colors --stop-on-failure -c ${{ env.DIST_FOLDER }}/Tests/UnitTests.xml --testsuite "LostInTranslation"
 
       - name: Run functional tests
         run: |
           cd "${{ env.NEOS_FOLDER }}"
-          bin/phpunit --colors --stop-on-failure -c ${{ env.DIST_FOLDER }}/Tests/FunctionalTests.xml --testsuite "LostInTranslation" --verbose
+          bin/phpunit --colors --stop-on-failure -c ${{ env.DIST_FOLDER }}/Tests/FunctionalTests.xml --testsuite "LostInTranslation"

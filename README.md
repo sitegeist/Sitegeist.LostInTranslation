@@ -168,6 +168,42 @@ Neos:
             options:
               deeplLanguage: false
 ```
+### Plain text properties with DeepL tag handling
+
+If DeepL is configured with `tag_handling: 'html'` or `tag_handling: 'xml'`, plain text properties that contain
+characters like `&`, `<` or `>` can be returned with encoded entities. For example, `Nudel & Suppe` may become
+`Pasta &amp; Soup`.
+
+By default, inline editable properties use `stringTranslationMode: html` and non inline editable properties use 
+`stringTranslationMode: plain`. These values are escaped before they are sent to DeepL and decoded again before they 
+are stored on the translated node.
+
+You can change the default mode for non-inline editable strings globally:
+
+```yaml
+Sitegeist:
+  LostInTranslation:
+    nodeTranslation:
+      defaultInlineEditableTranslationMode: html
+      defaultNonInlineEditableTranslationMode: plain
+```
+
+If a non-inline editable translatable property should keep the previous HTML behavior while that global default is
+`plain`, set its mode explicitly to `html`.
+
+```yaml
+'Vendor.Site:Content.Example':
+  properties:
+    title:
+      type: string
+      options:
+        automaticTranslation: true
+        stringTranslationMode: plain
+```
+
+This option is intended for simple `string` properties. For value object properties with translation connectors, handle
+escaping inside the connector if needed.
+
 ### Glossaries
 
 Glossaries are created and uploaded to DeepL via the Lost in Translation Backend Module.
