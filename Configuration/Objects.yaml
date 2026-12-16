@@ -1,6 +1,9 @@
 Sitegeist\LostInTranslation\Domain\TranslationServiceInterface:
   className: 'Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLTranslationService'
 
+Sitegeist\LostInTranslation\Domain\PropertyTranslationServiceInterface:
+  className: 'Sitegeist\LostInTranslation\Infrastructure\ContentRepository\PropertyTranslationService'
+
 Sitegeist\LostInTranslation\Infrastructure\DeepL\DeepLCacheService:
   properties:
     translationCache:

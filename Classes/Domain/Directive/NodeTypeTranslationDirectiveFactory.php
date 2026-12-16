@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sitegeist\LostInTranslation\Domain\Directive;
 
 use Neos\ContentRepository\Core\NodeType\NodeType;
+use Neos\ContentRepository\Domain\Model\NodeType as DomainNodeType;
 use Neos\ContentRepository\Core\SharedModel\Node\PropertyName;
 use Neos\ContentRepository\Core\SharedModel\Node\PropertyNames;
 use Neos\Flow\Annotations as Flow;
@@ -32,6 +33,18 @@ class NodeTypeTranslationDirectiveFactory
     protected $translationConnectors;
 
     /**
+     * @var string
+     * @Flow\InjectConfiguration(path="nodeTranslation.defaultInlineEditableTranslationMode")
+     */
+    protected $defaultInlineEditableTranslationMode;
+
+    /**
+     * @var string
+     * @Flow\InjectConfiguration(path="nodeTranslation.defaultNonInlineEditableTranslationMode")
+     */
+    protected $defaultNonInlineEditableTranslationMode;
+
+    /**
      * @Flow\Inject
      * @var ObjectManagerInterface
      */
@@ -47,41 +60,73 @@ class NodeTypeTranslationDirectiveFactory
         if (array_key_exists($nodeType->name->value, $this->firstLevelCache)) {
             return $this->firstLevelCache[$nodeType->name->value];
         }
-        $propertyDefinitions = $nodeType->getConfiguration('options.automaticTranslation')
-            ? $nodeType->getProperties()
-            : [];
+
+        $explicitConfiguration = $nodeType->getConfiguration('options.automaticTranslation');
+        if (is_bool($explicitConfiguration) && $explicitConfiguration === false) {
+            $propertyDefinitions = [];
+        } else {
+            $propertyDefinitions = $nodeType->getProperties();
+        }
+
         $translateProperties = [];
         foreach ($propertyDefinitions as $propertyName => $propertyDefinition) {
             $type = $propertyDefinition['type'] ?? null;
+
             if (empty($type)) {
                 continue;
             }
 
             $automaticTranslationIsEnabled = $propertyDefinition[ 'options' ][ 'automaticTranslation' ]  ?? null;
-            $isInlineEditable = $propertyDefinition['ui']['inlineEditable'] ?? false;
-            $translationConnector = $this->translationConnectors[$type] ?? null;
-
             if ($automaticTranslationIsEnabled === false) {
                 continue;
             }
 
+            $isInlineEditable = $propertyDefinition['ui']['inlineEditable'] ?? false;
+            $translationConnector = $this->translationConnectors[$type] ?? null;
+
             if ($type === "string" && $this->translateInlineEditables && $isInlineEditable) {
-                $translateProperties[] = new TranslatablePropertyName(PropertyName::fromString($propertyName));
+                $translateProperties[] = new TranslatablePropertyName(
+                    PropertyName::fromString($propertyName),
+                    null,
+                    $this->determineStringTranslationMode($propertyDefinition)
+                );
             } elseif ($type === "string" && $automaticTranslationIsEnabled === true) {
-                $translateProperties[] = new TranslatablePropertyName(PropertyName::fromString($propertyName));
+                $translateProperties[] = new TranslatablePropertyName(
+                    PropertyName::fromString($propertyName),
+                    null,
+                    $this->determineStringTranslationMode($propertyDefinition)
+                );
             } elseif ($translationConnector && ($this->translateTypesWithConnectors || $automaticTranslationIsEnabled)) {
                 $translationConnectorInstance = $this->objectManager->get($translationConnector);
                 assert($translationConnectorInstance instanceof TranslationConnectorInterface);
-                $translateProperties[] = new TranslatablePropertyName(PropertyName::fromString($propertyName), $translationConnectorInstance);
+                $translateProperties[] = new TranslatablePropertyName(
+                    PropertyName::fromString($propertyName),
+                    $translationConnectorInstance,
+                    null
+                );
             }
         }
 
-        $explicitConfiguration = $nodeType->getConfiguration('options.automaticTranslation');
         $this->firstLevelCache[$nodeType->name->value] = new NodeTypeTranslationDirective(
             (is_bool($explicitConfiguration)) ? $explicitConfiguration : count($translateProperties) > 0,
             TranslatablePropertyNames::fromArray($translateProperties),
         );
 
         return $this->firstLevelCache[$nodeType->name->value];
+    }
+
+    /**
+     * @param mixed[] $propertyDefinition
+     */
+    private function determineStringTranslationMode(array $propertyDefinition): ?StringTranslationMode
+    {
+        $isInlineEditable = $propertyDefinition['ui']['inlineEditable'] ?? false;
+        $configuredMode = $propertyDefinition['options']['stringTranslationMode']
+            ?? (
+            $isInlineEditable
+                ? $this->defaultInlineEditableTranslationMode
+                : $this->defaultNonInlineEditableTranslationMode
+            );
+        return StringTranslationMode::tryFrom($configuredMode);
     }
 }

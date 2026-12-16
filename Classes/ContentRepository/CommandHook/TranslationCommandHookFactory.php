@@ -14,8 +14,10 @@ use Neos\Flow\Annotations as Flow;
 use Neos\Neos\Utility\NodeUriPathSegmentGenerator;
 use Sitegeist\LostInTranslation\ContentRepository\AuthProvider\AISystemTranslationRuntimeState;
 use Sitegeist\LostInTranslation\Domain\Directive\DimensionValueDirectiveFactory;
+use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirective;
 use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirectiveFactory;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
+use Sitegeist\LostInTranslation\Infrastructure\ContentRepository\PropertyTranslationServiceFactory;
 
 class TranslationCommandHookFactory implements CommandHookFactoryInterface
 {
@@ -34,6 +36,7 @@ class TranslationCommandHookFactory implements CommandHookFactoryInterface
         protected readonly TranslationServiceInterface $translationService,
         protected readonly AISystemTranslationRuntimeState $aiSystemTranslationRuntimeState,
         protected readonly NodeUriPathSegmentGenerator $nodeUriPathSegmentGenerator,
+        protected readonly PropertyTranslationServiceFactory $propertyTranslationServiceFactory,
     ) {
     }
 
@@ -54,7 +57,10 @@ class TranslationCommandHookFactory implements CommandHookFactoryInterface
                 $languageDimension,
                 $this->aiSystemTranslationRuntimeState,
                 $this->nodeUriPathSegmentGenerator,
-                $this->experimentalApplyHtmlEntityDecodeAfterTranslation,
+                $this->propertyTranslationServiceFactory->forCrIdAndLanguageDimensionName(
+                    $commandHooksFactoryDependencies->contentRepositoryId,
+                    $this->languageDimensionName,
+                ),
             );
         } else {
             throw new \Exception(sprintf('Language dimension %s was not found in content repository %s', $this->languageDimensionName, $commandHooksFactoryDependencies->contentRepositoryId->value));

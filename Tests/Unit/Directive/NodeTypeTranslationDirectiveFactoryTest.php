@@ -12,6 +12,7 @@ use Neos\Flow\ObjectManagement\ObjectManagerInterface;
 use Neos\Flow\Tests\UnitTestCase;
 use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirective;
 use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirectiveFactory;
+use Sitegeist\LostInTranslation\Domain\Directive\StringTranslationMode;
 use Sitegeist\LostInTranslation\Domain\Directive\TranslatablePropertyName;
 use Sitegeist\LostInTranslation\Domain\Directive\TranslatablePropertyNames;
 use Sitegeist\LostInTranslation\Domain\TranslationConnectorInterface;
@@ -25,6 +26,8 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
     {
         $this->nodeTypeTranslationDirectiveFactory = new NodeTypeTranslationDirectiveFactory();
         $this->inject($this->nodeTypeTranslationDirectiveFactory, 'translateInlineEditables', true);
+        $this->inject($this->nodeTypeTranslationDirectiveFactory, 'defaultInlineEditableTranslationMode', 'html');
+        $this->inject($this->nodeTypeTranslationDirectiveFactory, 'defaultNonInlineEditableTranslationMode', 'plain');
     }
 
     /** @test */
@@ -126,8 +129,8 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
         $this->assertEquals(true, $directive->enabled);
         $this->assertEquals(
             TranslatablePropertyNames::fromArray([
-                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableImplicitlyTranslated')),
-                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableExplicitlyTranslated'))
+                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableImplicitlyTranslated'), null, StringTranslationMode::Html),
+                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableExplicitlyTranslated'), null, StringTranslationMode::Html)
             ]),
             $directive->translatablePropertyNames
         );
@@ -175,13 +178,13 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
         $this->assertEquals(true, $directive->enabled);
         $this->assertEquals(
             TranslatablePropertyNames::fromArray([
-                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableExplicitlyTranslated'))
+                new TranslatablePropertyName(PropertyName::fromString('textInlineEditableExplicitlyTranslated'), null, StringTranslationMode::Html)
             ]),
             $directive->translatablePropertyNames
         );
     }
 
-    public function detectionOfTranslatablePropertiesDataProvider(): \Generator
+    public static function detectionOfTranslatablePropertiesDataProvider(): \Generator
     {
         yield 'empty' => [
             new NodeType(NodeTypeName::fromString('Example'), [], []),
@@ -220,7 +223,7 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
             new NodeTypeTranslationDirective(
                 true,
                 new TranslatablePropertyNames(
-                    new TranslatablePropertyName(PropertyName::fromString('inlineEditableTextProperty')),
+                    new TranslatablePropertyName(PropertyName::fromString('inlineEditableTextProperty'), null, StringTranslationMode::Html),
                 ),
             ),
         ];
@@ -240,7 +243,6 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
             new NodeTypeTranslationDirective(
                 false,
                 new TranslatablePropertyNames(
-                    new TranslatablePropertyName(PropertyName::fromString('inlineEditableTextProperty')),
                 ),
             ),
         ];
@@ -259,7 +261,7 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
             new NodeTypeTranslationDirective(
                 true,
                 new TranslatablePropertyNames(
-                    new TranslatablePropertyName(PropertyName::fromString('textPropertyWithOptions')),
+                    new TranslatablePropertyName(PropertyName::fromString('textPropertyWithOptions'), null, StringTranslationMode::Plain),
                 ),
             )
         ];
@@ -278,9 +280,7 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
             ]),
             new NodeTypeTranslationDirective(
                 false,
-                new TranslatablePropertyNames(
-                    new TranslatablePropertyName(PropertyName::fromString('textPropertyWithOptions')),
-                ),
+                new TranslatablePropertyNames(),
             )
         ];
     }
@@ -329,7 +329,7 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
         $expectedDirective = new NodeTypeTranslationDirective(
             true,
             $expectedPropertyNames = new TranslatablePropertyNames(
-                new TranslatablePropertyName(PropertyName::fromString('object'), $mockTranslationConnector)
+                new TranslatablePropertyName(PropertyName::fromString('object'), $mockTranslationConnector, null)
             )
         );
 
@@ -371,7 +371,7 @@ class NodeTypeTranslationDirectiveFactoryTest extends UnitTestCase
         $expectedDirective = new NodeTypeTranslationDirective(
             true,
             new TranslatablePropertyNames(
-                new TranslatablePropertyName(PropertyName::fromString('object'), $mockTranslationConnector)
+                new TranslatablePropertyName(PropertyName::fromString('object'), $mockTranslationConnector, null)
             )
         );
 

@@ -275,7 +275,7 @@ class DeepLTranslationServiceTest extends UnitTestCase
             ->expects($expectedSetCount)
             ->method('set')
             ->willReturnCallback(
-                fn(string $sourceText, string $targetText, ?string $sourceLanguage, string $targetLanguage) => match ($expectedSetCount->getInvocationCount()) {
+                fn(string $sourceText, string $targetText, ?string $sourceLanguage, string $targetLanguage) => match ($expectedSetCount->numberOfInvocations()) {
                     1 => $this->assertEquals(['en_bar', 'de_bar', 'de', 'en'], [$sourceText, $targetText, $targetLanguage, $sourceLanguage]),
                     2 => $this->assertEquals(['en_baz', 'de_baz', 'de', 'en'], [$sourceText, $targetText, $targetLanguage, $sourceLanguage]),
                     default => $this->fail('wtf')

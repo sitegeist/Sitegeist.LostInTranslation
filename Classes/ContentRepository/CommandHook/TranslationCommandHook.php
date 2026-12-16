@@ -8,6 +8,8 @@ use Neos\ContentRepository\Core\CommandHandler\CommandHookInterface;
 use Neos\ContentRepository\Core\CommandHandler\CommandInterface;
 use Neos\ContentRepository\Core\CommandHandler\Commands;
 use Neos\ContentRepository\Core\Dimension\ContentDimension;
+use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
+use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\EventStore\PublishedEvents;
 use Neos\ContentRepository\Core\Feature\NodeModification\Command\SetNodeProperties;
 use Neos\ContentRepository\Core\Feature\NodeModification\Dto\PropertyValuesToWrite;
@@ -25,8 +27,10 @@ use Sitegeist\LostInTranslation\ContentRepository\AuthProvider\AISystemTranslati
 use Sitegeist\LostInTranslation\Domain\Directive\DimensionValueDirectiveFactory;
 use Sitegeist\LostInTranslation\Domain\Directive\NodeTypeTranslationDirectiveFactory;
 use Sitegeist\LostInTranslation\Domain\Directive\TranslatablePropertyName;
+use Sitegeist\LostInTranslation\Domain\PropertyTranslationServiceInterface;
 use Sitegeist\LostInTranslation\Domain\TranslationServiceInterface;
 use Sitegeist\LostInTranslation\Utility\ArrayFlatteningUtility;
+use Sitegeist\LostInTranslation\Utility\PlainTextTranslationUtility;
 
 final class TranslationCommandHook implements CommandHookInterface
 {
@@ -40,7 +44,7 @@ final class TranslationCommandHook implements CommandHookInterface
         private readonly ContentDimension $languageDimension,
         private readonly AISystemTranslationRuntimeState $aiSystemTranslationRuntimeState,
         private readonly NodeUriPathSegmentGenerator $nodeUriPathSegmentGenerator,
-        private readonly bool $experimentalApplyHtmlEntityDecodeAfterTranslation,
+        private readonly PropertyTranslationServiceInterface $propertyTranslationService,
     ) {
     }
 
@@ -105,15 +109,15 @@ final class TranslationCommandHook implements CommandHookInterface
             command: $command,
             sourceNode: $sourceNode,
             nodeType: $nodeType,
-            sourceDeeplLanguage: $sourceDeeplLanguage,
-            targetDeeplLanguage: $targetDeeplLanguage,
+            source: $command->sourceOrigin,
+            target: $command->targetOrigin,
         );
         $additionalCommands = array_merge(
             $additionalCommands,
             $this->handleTetheredChildren(
                 command: $command,
-                sourceDeeplLanguage: $sourceDeeplLanguage,
-                targetDeeplLanguage: $targetDeeplLanguage,
+                source: $command->sourceOrigin,
+                target: $command->targetOrigin,
                 nodeAggregateId: $sourceNode->aggregateId,
                 tetheredNodeTypeDefinitions: $nodeType->tetheredNodeTypeDefinitions,
                 subgraph: $sourceSubgraph,
@@ -129,8 +133,8 @@ final class TranslationCommandHook implements CommandHookInterface
      */
     private function handleTetheredChildren(
         CreateNodeVariant $command,
-        string $sourceDeeplLanguage,
-        string $targetDeeplLanguage,
+        OriginDimensionSpacePoint $source,
+        OriginDimensionSpacePoint $target,
         NodeAggregateId $nodeAggregateId,
         TetheredNodeTypeDefinitions $tetheredNodeTypeDefinitions,
         ContentSubgraphInterface $subgraph,
@@ -148,15 +152,15 @@ final class TranslationCommandHook implements CommandHookInterface
                         command: $command,
                         sourceNode: $tetheredChildNode,
                         nodeType: $tetheredChildNodeType,
-                        sourceDeeplLanguage: $sourceDeeplLanguage,
-                        targetDeeplLanguage: $targetDeeplLanguage,
+                        source: $source,
+                        target: $target,
                     );
                     $commands = array_merge(
                         $commands,
                         $this->handleTetheredChildren(
                             command: $command,
-                            sourceDeeplLanguage: $sourceDeeplLanguage,
-                            targetDeeplLanguage: $targetDeeplLanguage,
+                            source: $source,
+                            target: $target,
                             nodeAggregateId: $tetheredChildNode->aggregateId,
                             tetheredNodeTypeDefinitions: $tetheredChildNodeType->tetheredNodeTypeDefinitions,
                             subgraph: $subgraph,
@@ -168,92 +172,22 @@ final class TranslationCommandHook implements CommandHookInterface
 
         return $commands;
     }
-
     private function tryPrepareSetNodeProperties(
         CreateNodeVariant $command,
         Node $sourceNode,
         NodeType $nodeType,
-        string $sourceDeeplLanguage,
-        string $targetDeeplLanguage,
+        OriginDimensionSpacePoint $source,
+        OriginDimensionSpacePoint $target,
     ): ?SetNodeProperties {
-        $translationDirective = $this->nodeTypeTranslationDirectiveFactory->createForNodeType($nodeType);
 
-        if ($translationDirective->enabled === false) {
-            return null;
-        }
+        $propertiesToSet = $this->propertyTranslationService->translateProperties(
+            $sourceNode->properties,
+            $nodeType,
+            $source,
+            $target,
+        );
 
-        /** @var array<non-empty-string, string|array<non-empty-string, string>> $propertiesToTranslate */
-        $propertiesToTranslate = [];
-        foreach ($translationDirective->translatablePropertyNames as $translatablePropertyName) {
-            if ($sourceNode->hasProperty($translatablePropertyName->propertyName)) {
-                $propertyName = $translatablePropertyName->propertyName->value;
-                $sourceValue = $sourceNode->getProperty($translatablePropertyName->propertyName);
-                if (empty($sourceValue) || (is_string($sourceValue) && trim($sourceValue) === '')) {
-                    continue;
-                }
-                assert($propertyName !== '');
-                if (is_object($sourceValue) && ($connector = $translatablePropertyName->translationConnector)) {
-                    $propertiesToTranslate[$propertyName] = $connector->extractTranslations($sourceValue);
-                } elseif (is_string($sourceValue)) {
-                    $propertiesToTranslate[$propertyName] = $sourceValue;
-                }
-            }
-        }
-
-        if (empty($propertiesToTranslate)) {
-            return null;
-        }
-
-        if (count($propertiesToTranslate) > 0) {
-            $propertiesToTranslateDeflated = ArrayFlatteningUtility::deflate($propertiesToTranslate);
-            /** @var array<non-empty-string, string> $translatedPropertiesDeflated */
-            $translatedPropertiesDeflated = $this->translationService->translate(
-                $propertiesToTranslateDeflated,
-                $targetDeeplLanguage,
-                $sourceDeeplLanguage,
-            );
-            if ($this->experimentalApplyHtmlEntityDecodeAfterTranslation) {
-                $translatedPropertiesDeflated = array_map(
-                    fn(string $value): string => html_entity_decode($value),
-                    $translatedPropertiesDeflated
-                );
-            }
-            $translatedProperties = ArrayFlatteningUtility::enflate($translatedPropertiesDeflated);
-        } else {
-            $translatedProperties = [];
-        }
-
-        if (empty($translatedProperties)) {
-            return null;
-        }
-
-        $propertiesToSet = [];
-        foreach ($translatedProperties as $propertyName => $translatedValue) {
-            $targetValue = null;
-            // Make sure the uriPathSegment is valid
-            if ($propertyName === 'uriPathSegment' && is_string($translatedValue) && !preg_match('/^[a-z0-9\-]+$/i', $translatedValue)) {
-                $translatedValue = $this->nodeUriPathSegmentGenerator->generateUriPathSegment(null, $translatedValue);
-            }
-            if (is_array($translatedValue)) {
-                $translatablePropertyName = $translationDirective->translatablePropertyNames->findByName($propertyName);
-                if (
-                    $translatablePropertyName instanceof TranslatablePropertyName
-                    && $connector = $translatablePropertyName->translationConnector
-                ) {
-                    $sourceValue = $sourceNode->getProperty($propertyName);
-                    if (is_object($sourceValue)) {
-                        $targetValue = $connector->applyTranslations($sourceValue, $translatedValue);
-                    }
-                }
-            } else {
-                $targetValue = $translatedValue;
-            }
-            if ($targetValue !== null) {
-                $propertiesToSet[$propertyName] = $targetValue;
-            }
-        }
-
-        if (empty($propertiesToSet)) {
+        if (count($propertiesToSet) === 0) {
             return null;
         }
 

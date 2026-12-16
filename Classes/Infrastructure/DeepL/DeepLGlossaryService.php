@@ -124,7 +124,9 @@ class DeepLGlossaryService
     public function cleanupRemoteGlossaries(): array
     {
         $client = $this->deeplClientFactory->createDeepLClient();
+        /** @var Glossary[] $localGlossaries */
         $localGlossaries = $this->glossaryRepository->findAll()->toArray();
+        /** @var GlossaryInfo[] $remoteGlossaries */
         $remoteGlossaries = $this->listRemoteGlossaries();
 
         $localGlossarySyncIdentifiers = [];
